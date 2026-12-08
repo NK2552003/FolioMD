@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Bold,
@@ -95,56 +95,98 @@ export const KeyboardEditorBar: React.FC<KeyboardEditorBarProps> = React.memo(
   }) => {
     const [vvBottomOffset, setVvBottomOffset] = useState(0);
     const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState(false);
+    const [isDesktop, setIsDesktop] = useState(() =>
+      typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+    );
+    const maxViewportHeightRef = useRef<number>(
+      typeof window !== 'undefined' ? window.visualViewport?.height || window.innerHeight : 800
+    );
+    const shrunkByKeyboardRef = useRef(false);
     const [drawerCategory, setDrawerCategory] = useState<VisualBlockCategory>('all');
     const [drawerQuery, setDrawerQuery] = useState('');
 
-    // Track Visual Viewport + soft keyboard focus so toolbar docks directly above the opened keyboard
-    // on Android (adjustResize & overlay IME), iOS, and desktop cleanly.
+    // Track Visual Viewport + soft keyboard focus so on mobile the toolbar ONLY shows when the
+    // keyboard is open and auto-hides immediately when the keyboard closes (including Android Back key!).
     useEffect(() => {
       if (!visible) return;
 
-      const isEditable = (el: Element | null) =>
-        Boolean(
-          el &&
-            (el.tagName === 'INPUT' ||
-              el.tagName === 'TEXTAREA' ||
-              (el as HTMLElement).isContentEditable)
+      const isEditorInput = (el: Element | null) => {
+        if (!el) return false;
+        if ((el as HTMLElement).dataset?.kbIgnore === 'true') return false;
+        return (
+          el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          (el as HTMLElement).isContentEditable
         );
+      };
 
       const updateViewport = () => {
+        const desktop = window.innerWidth >= 1024;
+        setIsDesktop(desktop);
         const vv = window.visualViewport;
-        if (!vv) {
+        const curH = vv ? vv.height : window.innerHeight;
+
+        if (desktop) {
           setVvBottomOffset(0);
+          setMobileKeyboardOpen(false);
+          shrunkByKeyboardRef.current = false;
           return;
         }
-        const offset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-        setVvBottomOffset(offset);
-        if (window.innerWidth < 1024 && offset > 90) {
-          setMobileKeyboardOpen(true);
+
+        if (curH > maxViewportHeightRef.current) {
+          maxViewportHeightRef.current = curH;
+        }
+
+        const overlayOffset = vv
+          ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))
+          : 0;
+        const resizeShrink = Math.max(0, Math.round(maxViewportHeightRef.current - curH));
+        setVvBottomOffset(overlayOffset);
+
+        if (overlayOffset > 90 || resizeShrink > 110) {
+          shrunkByKeyboardRef.current = true;
+          if (isEditorInput(document.activeElement)) {
+            setMobileKeyboardOpen(true);
+          }
+        } else if (shrunkByKeyboardRef.current && overlayOffset <= 40 && resizeShrink <= 70) {
+          // Soft keyboard was dismissed via Android Back / Hide Keyboard key (even if textarea kept focus)
+          shrunkByKeyboardRef.current = false;
+          setMobileKeyboardOpen(false);
         }
       };
 
+      const onOrientation = () => {
+        maxViewportHeightRef.current = window.visualViewport?.height || window.innerHeight;
+        shrunkByKeyboardRef.current = false;
+        updateViewport();
+      };
+
       const onFocusIn = (e: FocusEvent) => {
-        if (window.innerWidth < 1024 && isEditable(e.target as Element | null)) {
+        if (window.innerWidth < 1024 && isEditorInput(e.target as Element | null)) {
           setMobileKeyboardOpen(true);
         }
       };
 
       const onFocusOut = () => {
         window.setTimeout(() => {
-          if (!isEditable(document.activeElement)) {
+          if (!isEditorInput(document.activeElement)) {
+            shrunkByKeyboardRef.current = false;
             setMobileKeyboardOpen(false);
           }
         }, 120);
       };
 
       updateViewport();
+      window.addEventListener('resize', updateViewport);
+      window.addEventListener('orientationchange', onOrientation);
       window.visualViewport?.addEventListener('resize', updateViewport);
       window.visualViewport?.addEventListener('scroll', updateViewport);
       document.addEventListener('focusin', onFocusIn);
       document.addEventListener('focusout', onFocusOut);
 
       return () => {
+        window.removeEventListener('resize', updateViewport);
+        window.removeEventListener('orientationchange', onOrientation);
         window.visualViewport?.removeEventListener('resize', updateViewport);
         window.visualViewport?.removeEventListener('scroll', updateViewport);
         document.removeEventListener('focusin', onFocusIn);
@@ -187,15 +229,12 @@ export const KeyboardEditorBar: React.FC<KeyboardEditorBarProps> = React.memo(
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     })();
 
-    // When soft keyboard is open on mobile, the bottom dock hides, so dock right above keyboard (+8px).
-    // When soft keyboard is closed on mobile, rest cleanly above the floating dock (4.95rem + --sab).
-    // On desktop (lg+), hover cleanly at 14px from bottom edge.
-    const bottomStyle: React.CSSProperties =
-      vvBottomOffset > 20
-        ? { bottom: `${vvBottomOffset + 8}px` }
-        : mobileKeyboardOpen
-          ? { bottom: '8px' }
-          : {};
+    // On mobile (<1024px): ONLY display the bottom editor toolbar while the soft keyboard is visible,
+    // and auto-hide completely when the keyboard closes! On desktop (lg+): hover cleanly at bottom.
+    const showToolbar = isDesktop ? !insertDrawerOpen : mobileKeyboardOpen && !insertDrawerOpen;
+    const bottomStyle: React.CSSProperties = isDesktop
+      ? { bottom: '14px' }
+      : { bottom: `${vvBottomOffset > 20 ? vvBottomOffset + 8 : 8}px` };
 
     const toolbarActions = [
       {
@@ -362,15 +401,17 @@ export const KeyboardEditorBar: React.FC<KeyboardEditorBarProps> = React.memo(
 
     return (
       <>
-        {/* Keyboard-Docked macOS Frosted Glass Editor Toolbar */}
-        <div
-          style={bottomStyle}
-          className={`fixed inset-x-2.5 sm:inset-x-5 z-40 pointer-events-none flex flex-col items-center gap-1.5 transition-[bottom] duration-150 ${
-            !mobileKeyboardOpen && vvBottomOffset <= 20
-              ? 'bottom-[calc(4.95rem+var(--sab))] lg:bottom-3.5'
-              : ''
-          }`}
-        >
+        {/* Keyboard-Docked macOS Frosted Glass Editor Toolbar (auto-hides on mobile whenever keyboard is closed) */}
+        <AnimatePresence>
+          {showToolbar && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 20 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              style={bottomStyle}
+              className="fixed inset-x-2.5 sm:inset-x-5 z-40 pointer-events-none flex flex-col items-center gap-1.5"
+            >
           {/* Contextual Smart Suggestions Strip (for Source mode or while keyboard is open) */}
           {mode !== 'live' && smartSuggestions.length > 0 && mobileKeyboardOpen && (
             <div className="pointer-events-auto max-w-full sm:max-w-2xl px-2 py-1 rounded-full floating-toast-layer-2 flex items-center gap-1 overflow-x-auto no-scrollbar">
@@ -430,13 +471,14 @@ export const KeyboardEditorBar: React.FC<KeyboardEditorBarProps> = React.memo(
             </div>
 
             {/* Dismiss Mobile Keyboard Button when Keyboard is Open */}
-            {mobileKeyboardOpen && (
+            {!isDesktop && mobileKeyboardOpen && (
               <>
                 <div className="w-px h-5 bg-[#CBD5E1]/80 dark:bg-white/12 shrink-0" />
                 <button
                   type="button"
                   onClick={() => {
                     (document.activeElement as HTMLElement | null)?.blur?.();
+                    shrunkByKeyboardRef.current = false;
                     setMobileKeyboardOpen(false);
                   }}
                   className="w-8 h-8 inline-flex items-center justify-center rounded-full text-[#475569] dark:text-[#CBD5E1] hover:bg-[#0F172A]/8 dark:hover:bg-white/12 shrink-0"
@@ -448,7 +490,9 @@ export const KeyboardEditorBar: React.FC<KeyboardEditorBarProps> = React.memo(
               </>
             )}
           </div>
-        </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Visual Insert Anything Gallery Sheet (No Markdown Knowledge Needed!) */}
         <AnimatePresence>
@@ -498,6 +542,7 @@ export const KeyboardEditorBar: React.FC<KeyboardEditorBarProps> = React.memo(
                     <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
+                      data-kb-ignore="true"
                       value={drawerQuery}
                       onChange={(e) => setDrawerQuery(e.target.value)}
                       placeholder="Search equation, tree, flowchart, mindmap, timeline, graph, table, flashcard..."

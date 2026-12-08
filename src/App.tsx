@@ -123,7 +123,32 @@ export default function App() {
   const [mobileFabOpen, setMobileFabOpen] = useState(false);
   const [dockVisible, setDockVisible] = useState(true);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const mobileDockRef = useRef<HTMLElement>(null);
+  const [dockWidth, setDockWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? Math.min(window.innerWidth - 24, 396) : 360
+  );
   const scrollPosMapRef = useRef<WeakMap<EventTarget, number>>(new WeakMap());
+
+  // Track exact mobile dock width so CSS clip-path preserves v1.0.0's sculpted center notch AND real backdrop-filter blur
+  useEffect(() => {
+    const el = mobileDockRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const sync = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 120) setDockWidth(w);
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const notchedDockClipPath = (() => {
+    const w = Math.max(240, dockWidth);
+    const c = w / 2;
+    const f = (n: number) => n.toFixed(2);
+    return `path('M 30 0 H ${f(c - 36.79)} A 7.5 7.5 0 0 1 ${f(c - 29.53)} 9.38 A 30.5 30.5 0 1 0 ${f(c + 29.53)} 9.38 A 7.5 7.5 0 0 1 ${f(c + 36.79)} 0 H ${f(w - 30)} A 30 30 0 0 1 ${f(w - 30)} 60 H 30 A 30 30 0 0 1 30 0 Z')`;
+  })();
   const lastBackPressRef = useRef<number>(0);
   const stepGoalNotifiedDateRef = useRef<string>('');
   const vaultRef = useRef(vault);
@@ -230,13 +255,37 @@ export default function App() {
     });
   }, [vault.importDeviceFiles]);
 
-  // Hide mobile floating dock while typing (soft keyboard open)
+  // Hide mobile floating dock while typing (soft keyboard open) and restore immediately on keyboard dismiss
   useEffect(() => {
+    let maxH = window.visualViewport?.height || window.innerHeight;
+    let wasShrunk = false;
+
     const isEditable = (el: Element | null) =>
       !!el &&
       (el.tagName === 'INPUT' ||
         el.tagName === 'TEXTAREA' ||
         (el as HTMLElement).isContentEditable);
+
+    const onViewportChange = () => {
+      if (window.innerWidth >= 1024) {
+        setKeyboardOpen(false);
+        wasShrunk = false;
+        return;
+      }
+      const curH = window.visualViewport?.height || window.innerHeight;
+      if (curH > maxH) maxH = curH;
+      const overlayOffset = window.visualViewport
+        ? Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop)
+        : 0;
+      const shrink = Math.max(0, maxH - curH);
+      if (overlayOffset > 90 || shrink > 110) {
+        wasShrunk = true;
+        if (isEditable(document.activeElement)) setKeyboardOpen(true);
+      } else if (wasShrunk && overlayOffset <= 40 && shrink <= 70) {
+        wasShrunk = false;
+        setKeyboardOpen(false);
+      }
+    };
 
     const onFocusIn = (e: FocusEvent) => {
       if (window.innerWidth < 1024 && isEditable(e.target as Element | null)) {
@@ -246,13 +295,18 @@ export default function App() {
     const onFocusOut = () => {
       window.setTimeout(() => {
         if (!isEditable(document.activeElement)) {
+          wasShrunk = false;
           setKeyboardOpen(false);
         }
       }, 120);
     };
+    window.addEventListener('resize', onViewportChange);
+    window.visualViewport?.addEventListener('resize', onViewportChange);
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
     return () => {
+      window.removeEventListener('resize', onViewportChange);
+      window.visualViewport?.removeEventListener('resize', onViewportChange);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
     };
@@ -1389,16 +1443,64 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* macOS-Style Continuous Frosted-Glass Floating Capsule Dock (No mask-image so Android WebView backdrop-filter renders crisp real blur) */}
+        {/* v1.1.1 Sculpted Center-Cut Floating Capsule Dock with Rounded-Shoulder Cradle + Real macOS Frosted Blur via clip-path */}
         <nav
+          ref={mobileDockRef}
           aria-label="Mobile Navigation"
-          className={`lg:hidden fixed safe-bottom-dock inset-x-0 mx-auto z-40 w-[min(calc(100%-1.5rem),396px)] h-[62px] rounded-full floating-capsule transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`lg:hidden fixed safe-bottom-dock inset-x-0 mx-auto z-40 w-[min(calc(100%-1.5rem),396px)] h-[60px] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             !keyboardOpen && (dockVisible || mobileFabOpen)
               ? 'translate-y-0 pointer-events-auto'
               : 'translate-y-[128px] pointer-events-none'
           }`}
         >
-          {/* 5 Symmetrical Slots: 2 Left Tabs · Center Quick-Create Orb · 2 Right Tabs */}
+          {/* Frosted Glass Dock Body with Exact v1.0.0 7.5px Rounded-Shoulder & 30.5px Concave Cradle Cutout (uses clip-path so backdrop-filter stays active!) */}
+          <div
+            aria-hidden="true"
+            style={{
+              clipPath: notchedDockClipPath,
+              WebkitClipPath: notchedDockClipPath,
+            }}
+            className="pointer-events-none absolute inset-0 rounded-full floating-capsule"
+          />
+          {/* Continuous 1px Glass Hairline Tracing the 7.5px Rounded Shoulders & 30.5px Cradle */}
+          <svg
+            aria-hidden="true"
+            viewBox="190 0 120 60"
+            className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[120px] h-[60px] text-[#CBD5E1]/90 dark:text-white/16"
+            fill="none"
+          >
+            <path
+              d="M213.21 0.5 A7 7 0 0 1 219.98 9.25 A31 31 0 1 0 280.02 9.25 A7 7 0 0 1 286.79 0.5"
+              stroke="currentColor"
+              strokeWidth="1"
+              strokeLinecap="round"
+            />
+          </svg>
+
+          {/* Center Floating + Orb Positioned Directly on Nav Center (50%, 17px) for Identical 6.5px Left/Right/Bottom Gap */}
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.9 }}
+            onClick={() => setMobileFabOpen((v) => !v)}
+            className={`absolute inset-x-0 mx-auto -top-[7px] z-20 w-[48px] h-[48px] rounded-full flex items-center justify-center transition-colors ${
+              mobileFabOpen
+                ? 'bg-[#0F172A] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] shadow-[0_10px_24px_-4px_rgba(15,23,42,0.45)]'
+                : 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white shadow-[0_12px_26px_-4px_rgba(29,78,216,0.52)] dark:shadow-[0_12px_26px_-4px_rgba(59,130,246,0.48)]'
+            }`}
+            title="Quick Create"
+            aria-label="Quick actions"
+            aria-expanded={mobileFabOpen}
+          >
+            <motion.span
+              animate={{ rotate: mobileFabOpen ? 45 : 0 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+              className="inline-flex items-center justify-center"
+            >
+              <Plus className="w-[22px] h-[22px] stroke-[2.4]" />
+            </motion.span>
+          </motion.button>
+
+          {/* 5 Symmetrical Slots: 2 Left Tabs · Open Center Cradle · 2 Right Tabs */}
           <div className="relative z-10 h-full px-1.5 grid grid-cols-5 items-center">
             {(
               [
@@ -1435,30 +1537,8 @@ export default function App() {
               );
             })}
 
-            {/* Center Concentric Quick-Create Orb nested smoothly inside the macOS Glass Dock */}
-            <div className="flex items-center justify-center">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                onClick={() => setMobileFabOpen((v) => !v)}
-                className={`w-[46px] h-[46px] rounded-full flex items-center justify-center transition-colors ring-1 ring-white/50 dark:ring-white/15 ${
-                  mobileFabOpen
-                    ? 'bg-[#0F172A] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] shadow-[0_8px_20px_-4px_rgba(15,23,42,0.45)]'
-                    : 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white shadow-[0_10px_22px_-4px_rgba(29,78,216,0.55)] dark:shadow-[0_10px_22px_-4px_rgba(59,130,246,0.5)]'
-                }`}
-                title="Quick Create"
-                aria-label="Quick actions"
-                aria-expanded={mobileFabOpen}
-              >
-                <motion.span
-                  animate={{ rotate: mobileFabOpen ? 45 : 0 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-                  className="inline-flex items-center justify-center"
-                >
-                  <Plus className="w-[22px] h-[22px] stroke-[2.4]" />
-                </motion.span>
-              </motion.button>
-            </div>
+            {/* Spacer for Center Floating + Cradle */}
+            <div aria-hidden="true" />
 
             {(
               [

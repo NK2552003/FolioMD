@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v1.2.1] - 2026-12-08
+
+### Fixed
+
+- **Keyboard-Only Auto-Hide for Bottom Editor Bar**: Updated `KeyboardEditorBar` (and Android `adjustResize` / `visualViewport` keyboard dismiss detection in `App.tsx`) so on mobile the bottom editor formatting bar appears exclusively above the opened soft keyboard and automatically hides as soon as the keyboard closes.
+- **Restored v1.1.1 Sculpted Center-Cut Floating Dock with Real Glass Blur**: Restored the exact `v1.1.1` rounded-shoulder concave cradle floating dock and elevated center `+` orb using dynamic CSS `clip-path: path(...)` (`ResizeObserver`) instead of `mask-image`, preserving both the signature notched dock silhouette and live macOS frosted `backdrop-filter` blur on Android WebView.
+- **Secondary Header Icon Overflow in Editing Modes**: Fixed the editor secondary header icons overflowing horizontally on narrow mobile screens in `Live` and `Source` modes by keeping redundant mobile insert actions (`Image`, `Link`, `Insert Studio`) in the keyboard-docked toolbar (`hidden sm:inline-flex` in top sub-header), aligning sub-header width cleanly (`inset-x-3`), compacting mobile button touch sizing (`32px`), and adding a non-clipping `min-w-0 overflow-x-auto no-scrollbar` safeguard.
+
 ## [v1.2.0] - 2026-12-08
 
 ### Added
@@ -80,7 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added strict URL protocol sanitization (`http:`, `https:`, `mailto:`, `tel:`) across Markdown links, bookmarks, database URL cells, and rich media embeds, and escaped raw KaTeX fallback output with `trust: false`.
 - Removed `allow-same-origin` from untrusted embedded iframes and set `allowMixedContent: false` in `capacitor.config.ts`.
 
-[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.2.1...HEAD
+[v1.2.1]: https://github.com/NK2552003/FolioMD/compare/v1.2.0...v1.2.1
 [v1.2.0]: https://github.com/NK2552003/FolioMD/compare/v1.1.1e1...v1.2.0
 [v1.1.1e1]: https://github.com/NK2552003/FolioMD/compare/v1.1.1...v1.1.1e1
 [v1.1.1]: https://github.com/NK2552003/FolioMD/compare/v1.1.0...v1.1.1

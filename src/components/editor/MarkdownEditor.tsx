@@ -609,21 +609,21 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   return (
     <div className="relative h-full flex flex-col bg-white dark:bg-[#0B0D10] overflow-hidden">
       {/* Mobile: Stacked Toast-Deck Header | Desktop (sm+): Bulletin-Board Suspended Header with Ropes */}
-      <div className="pointer-events-none absolute safe-top-sub inset-x-5 sm:inset-x-9 z-30 flex flex-col items-center">
+      <div className="pointer-events-none absolute safe-top-sub inset-x-3 sm:inset-x-9 z-30 flex flex-col items-center">
         <HangingRopes className="w-full max-w-4xl" />
         {/* Layer 2: Secondary Header */}
         <motion.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-          className="pointer-events-auto relative z-30 w-full max-w-4xl pt-2.5 pb-1.5 sm:py-1.5 px-2.5 sm:px-3 rounded-b-[22px] rounded-t-2xl sm:rounded-2xl floating-toast-layer-2 flex items-center justify-between gap-2"
+          className="pointer-events-auto relative z-30 w-full max-w-4xl pt-2.5 pb-1.5 sm:py-1.5 px-2 sm:px-3 rounded-b-[22px] rounded-t-2xl sm:rounded-2xl floating-toast-layer-2 flex items-center justify-between gap-1.5 sm:gap-2"
         >
           {/* Left: Equal-Ratio Pill Mode Switcher (Live Inline, Source Markdown, Blocks, Split, Preview) */}
           <div className="grid grid-cols-4 md:grid-cols-5 p-0.5 rounded-full bg-[#0F172A]/5 dark:bg-white/6 gap-0.5 shrink-0">
             <button
               type="button"
               onClick={() => onChangeViewMode('live')}
-              className={`w-9 h-8 inline-flex items-center justify-center rounded-full transition-colors ${
+              className={`w-8 sm:w-9 h-8 inline-flex items-center justify-center rounded-full transition-colors ${
                 viewMode === 'live'
                   ? 'bg-white dark:bg-[#1F2530] text-[#1D4ED8] dark:text-[#60A5FA] shadow-xs'
                   : 'text-[#475569] dark:text-[#94A3B8]'
@@ -636,7 +636,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
             <button
               type="button"
               onClick={() => onChangeViewMode('edit')}
-              className={`w-9 h-8 inline-flex items-center justify-center rounded-full transition-colors ${
+              className={`w-8 sm:w-9 h-8 inline-flex items-center justify-center rounded-full transition-colors ${
                 viewMode === 'edit'
                   ? 'bg-white dark:bg-[#1F2530] text-[#1D4ED8] dark:text-[#60A5FA] shadow-xs'
                   : 'text-[#475569] dark:text-[#94A3B8]'
@@ -649,7 +649,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
             <button
               type="button"
               onClick={() => onChangeViewMode('blocks')}
-              className={`w-9 h-8 inline-flex items-center justify-center rounded-full transition-colors ${
+              className={`w-8 sm:w-9 h-8 inline-flex items-center justify-center rounded-full transition-colors ${
                 viewMode === 'blocks'
                   ? 'bg-white dark:bg-[#1F2530] text-[#1D4ED8] dark:text-[#60A5FA] shadow-xs'
                   : 'text-[#475569] dark:text-[#94A3B8]'
@@ -662,7 +662,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
             <button
               type="button"
               onClick={() => onChangeViewMode('split')}
-              className={`hidden md:inline-flex w-9 h-8 items-center justify-center rounded-full transition-colors ${
+              className={`hidden md:inline-flex w-8 sm:w-9 h-8 items-center justify-center rounded-full transition-colors ${
                 viewMode === 'split'
                   ? 'bg-white dark:bg-[#1F2530] text-[#1D4ED8] dark:text-[#60A5FA] shadow-xs'
                   : 'text-[#475569] dark:text-[#94A3B8]'
@@ -675,7 +675,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
             <button
               type="button"
               onClick={() => onChangeViewMode('read')}
-              className={`w-9 h-8 inline-flex items-center justify-center rounded-full transition-colors ${
+              className={`w-8 sm:w-9 h-8 inline-flex items-center justify-center rounded-full transition-colors ${
                 viewMode === 'read'
                   ? 'bg-white dark:bg-[#1F2530] text-[#1D4ED8] dark:text-[#60A5FA] shadow-xs'
                   : 'text-[#475569] dark:text-[#94A3B8]'
@@ -702,14 +702,15 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
             <span>{versions.length}v</span>
           </div>
 
-          {/* Right: Clean Borderless Icon-Only Action Controls */}
-          <div className="flex items-center gap-0.5 shrink-0 relative">
+          {/* Right: Clean Borderless Icon-Only Action Controls (never overflows on mobile; insert icons live in KeyboardEditorBar on <sm) */}
+          <div className="flex items-center min-w-0 relative">
+            <div className="flex items-center gap-0.5 overflow-x-auto no-scrollbar">
           {(viewMode === 'live' || viewMode === 'edit' || viewMode === 'split') && (
             <>
               <button
                 type="button"
                 onClick={() => imageInputRef.current?.click()}
-                className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-full hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#475569] dark:text-[#94A3B8] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] transition-colors"
+                className="hidden sm:inline-flex w-[34px] h-[34px] shrink-0 items-center justify-center rounded-full hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#475569] dark:text-[#94A3B8] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] transition-colors"
                 title="Attach Image from Device"
                 aria-label="Attach Image"
               >
@@ -722,7 +723,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
                   setSlashOpen(false);
                   setShowReaderMenu(false);
                 }}
-                className={`min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-full transition-colors ${
+                className={`hidden sm:inline-flex w-[34px] h-[34px] shrink-0 items-center justify-center rounded-full transition-colors ${
                   multiLinkOpen
                     ? 'bg-[#1D4ED8]/10 text-[#1D4ED8] dark:bg-[#3B82F6]/15 dark:text-[#3B82F6]'
                     : 'hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#475569] dark:text-[#94A3B8]'
@@ -740,7 +741,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
                   setWikilinkOpen(false);
                   setMultiLinkOpen(false);
                 }}
-                className={`min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-full transition-colors ${
+                className={`hidden sm:inline-flex w-[34px] h-[34px] shrink-0 items-center justify-center rounded-full transition-colors ${
                   insertDrawerOpen
                     ? 'bg-[#1D4ED8]/12 text-[#1D4ED8] dark:bg-[#3B82F6]/20 dark:text-[#60A5FA]'
                     : 'hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#1D4ED8] dark:text-[#3B82F6]'
@@ -756,7 +757,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
           <button
             type="button"
             onClick={() => setShowVersions(true)}
-            className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-full hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#475569] dark:text-[#94A3B8] transition-colors"
+            className="w-8 h-8 sm:w-[34px] sm:h-[34px] shrink-0 inline-flex items-center justify-center rounded-full hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#475569] dark:text-[#94A3B8] transition-colors"
             title={`Version History (${versions.length} snapshots)`}
             aria-label="Version History"
           >
@@ -769,7 +770,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
               setShowReaderMenu((v) => !v);
               setMultiLinkOpen(false);
             }}
-            className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-full hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#475569] dark:text-[#94A3B8] transition-colors"
+            className="w-8 h-8 sm:w-[34px] sm:h-[34px] shrink-0 inline-flex items-center justify-center rounded-full hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#475569] dark:text-[#94A3B8] transition-colors"
             title="Reader Typography Settings"
             aria-label="Reader Typography Settings"
           >
@@ -779,7 +780,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
           <button
             type="button"
             onClick={onExportMarkdown}
-            className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-full hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#475569] dark:text-[#94A3B8] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] transition-colors"
+            className="w-8 h-8 sm:w-[34px] sm:h-[34px] shrink-0 inline-flex items-center justify-center rounded-full hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#475569] dark:text-[#94A3B8] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] transition-colors"
             title="Export Note as Vector PDF, HTML, Markdown or ZIP"
             aria-label="Export Note as PDF, HTML, or Markdown"
           >
@@ -789,7 +790,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
           <button
             type="button"
             onClick={() => setShowInspector((v) => !v)}
-            className={`min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-full transition-colors ${
+            className={`w-8 h-8 sm:w-[34px] sm:h-[34px] shrink-0 inline-flex items-center justify-center rounded-full transition-colors ${
               showInspector
                 ? 'bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 text-[#1D4ED8] dark:text-[#3B82F6]'
                 : 'hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#475569] dark:text-[#94A3B8]'
@@ -799,6 +800,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
           >
             <PanelRight className="w-4 h-4" />
           </button>
+            </div>
 
           {/* Hidden image picker */}
           <input
