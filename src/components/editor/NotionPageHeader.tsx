@@ -141,27 +141,29 @@ export const NotionPageHeader: React.FC<NotionPageHeaderProps> = ({
           style={coverStyle}
           className="relative h-28 sm:h-36 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] mb-4 overflow-hidden group"
         >
-          <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 opacity-95 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-            <button
-              type="button"
-              onClick={() => {
-                setShowCoverPicker((v) => !v);
-                setShowIconPicker(false);
-              }}
-              className="h-8 px-3 rounded-full bg-white/90 dark:bg-[#0B0D10]/90 border border-[#CBD5E1] dark:border-[#333B48] text-[11px] font-semibold text-[#0F172A] dark:text-[#F1F5F9] hover:border-[#1D4ED8] transition-colors"
-            >
-              Change cover
-            </button>
-            <button
-              type="button"
-              onClick={() => onUpdateMeta({ cover: undefined })}
-              className="w-8 h-8 rounded-full bg-white/90 dark:bg-[#0B0D10]/90 border border-[#CBD5E1] dark:border-[#333B48] inline-flex items-center justify-center text-[#64748B] hover:text-[#B91C1C] transition-colors"
-              title="Remove cover"
-              aria-label="Remove cover"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          {!file.locked && (
+            <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 opacity-95 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCoverPicker((v) => !v);
+                  setShowIconPicker(false);
+                }}
+                className="h-9 px-3 rounded-full bg-white/90 dark:bg-[#0B0D10]/90 border border-[#CBD5E1] dark:border-[#333B48] text-[11px] font-semibold text-[#0F172A] dark:text-[#F1F5F9] hover:border-[#1D4ED8] transition-colors"
+              >
+                Change cover
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdateMeta({ cover: undefined })}
+                className="w-9 h-9 rounded-full bg-white/90 dark:bg-[#0B0D10]/90 border border-[#CBD5E1] dark:border-[#333B48] inline-flex items-center justify-center text-[#64748B] hover:text-[#B91C1C] transition-colors"
+                title="Remove cover"
+                aria-label="Remove cover"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
       )}
 

@@ -24,10 +24,16 @@ interface StudyTimelineProps {
   onOpenSourceFile: (fileId: string) => void;
 }
 
+function localDateIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function daysBetween(dateStr: string): number {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const target = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(target.getTime())) return 0;
   return Math.round((target.getTime() - today.getTime()) / 86400000);
 }
 
@@ -51,13 +57,13 @@ export const StudyTimeline: React.FC<StudyTimelineProps> = ({
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
-  const [filterType, setFilterType] = useState<'all' | 'exam' | 'assignment' | 'lecture'>('all');
+  const [filterType, setFilterType] = useState<'all' | 'exam' | 'assignment' | 'lecture' | 'milestone'>('all');
   const [statusFilter, setStatusFilter] = useState<'upcoming' | 'all' | 'completed'>('all');
   const [showAdd, setShowAdd] = useState(false);
 
   const [title, setTitle] = useState('');
   const [course, setCourse] = useState('CS301');
-  const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState(localDateIso);
   const [type, setType] = useState<StudyEvent['type']>('assignment');
   const [notes, setNotes] = useState('');
 
@@ -108,7 +114,7 @@ export const StudyTimeline: React.FC<StudyTimelineProps> = ({
   return (
     <div className="relative h-full bg-white dark:bg-[#0B0D10] overflow-hidden">
       {/* Mobile: Stacked Toast-Deck Header | Desktop (sm+): Suspended Bulletin Sub-Header */}
-      <div className="pointer-events-none absolute top-[3.35rem] sm:top-[3.75rem] inset-x-5 sm:inset-x-9 z-30 flex flex-col items-center">
+      <div className="pointer-events-none absolute safe-top-sub inset-x-5 sm:inset-x-9 z-30 flex flex-col items-center">
         <HangingRopes className="w-full max-w-3xl" />
         <div className="pointer-events-auto w-full max-w-3xl rounded-b-[22px] rounded-t-2xl sm:rounded-2xl floating-toast-layer-2 pl-4 pr-2 pt-2.5 pb-1.5 sm:py-1.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -132,7 +138,7 @@ export const StudyTimeline: React.FC<StudyTimelineProps> = ({
       </div>
 
       <div className="h-full overflow-y-auto">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-[7.75rem] sm:pt-[8.25rem] pb-32 lg:pb-12 space-y-6">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 safe-pt-content safe-pb-content space-y-6">
 
         {/* Summary Strip (Flat hairline stat row) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -245,13 +251,13 @@ export const StudyTimeline: React.FC<StudyTimelineProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="w-full sm:w-auto grid grid-cols-4 p-1 rounded-xl bg-[#F8F9FA] dark:bg-[#13161B] border border-[#E2E8F0] dark:border-[#232832] gap-1">
-              {(['all', 'exam', 'assignment', 'lecture'] as const).map((t) => (
+            <div className="w-full sm:w-auto flex items-center overflow-x-auto no-scrollbar p-1 rounded-xl bg-[#F8F9FA] dark:bg-[#13161B] border border-[#E2E8F0] dark:border-[#232832] gap-1">
+              {(['all', 'exam', 'assignment', 'lecture', 'milestone'] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setFilterType(t)}
-                  className={`sm:px-3.5 h-9 text-xs font-medium rounded-lg capitalize transition-colors ${
+                  className={`flex-1 sm:flex-none px-3 h-9 text-xs font-medium rounded-lg capitalize whitespace-nowrap transition-colors ${
                     filterType === t
                       ? 'bg-white dark:bg-[#1A1F27] text-[#1D4ED8] dark:text-[#3B82F6] shadow-xs'
                       : 'text-[#475569] dark:text-[#94A3B8]'
@@ -393,6 +399,8 @@ export const StudyTimeline: React.FC<StudyTimelineProps> = ({
                   </button>
                 </div>
               </div>
+              <div className="overflow-x-auto">
+                <div className="min-w-[540px]">
               <div className="grid grid-cols-7 border-b border-[#E2E8F0] dark:border-[#232832] text-center text-[11px] font-semibold text-[#64748B] py-2">
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                   <div key={d}>{d}</div>
@@ -437,6 +445,8 @@ export const StudyTimeline: React.FC<StudyTimelineProps> = ({
                     </div>
                   );
                 })}
+              </div>
+                </div>
               </div>
             </div>
           );

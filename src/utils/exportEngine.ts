@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import type { MediaAsset, VaultFile } from '../types/vault';
 import { stripExtension } from './autoDetect';
+import { getNativePlugin, isNativeAndroid, saveBlobFile } from './nativeBridge';
 
 export type ExportPaperSize = 'A4' | 'letter';
 export type ExportThemeMode = 'light' | 'dark';
@@ -59,7 +60,12 @@ function escapeHtml(str: string): string {
 }
 
 function escapeAttr(str: string): string {
-  return str.replace(/"/g, '&quot;');
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
 /**
@@ -274,23 +280,6 @@ export function buildStandaloneHtmlDocument(
 </html>`;
 }
 
-function triggerBlobDownload(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
-
-/**
- * Exports a rendered Markdown preview element as a crisp Vector PDF using a hidden same-origin
- * <iframe srcdoc> print pipeline (zero window.open popups, 100% iframe & Android Chrome safe).
- * Always enforces Light Paper Mode for PDF so text, equations, code, and diagrams are 100% visible
- * on white PDF pages even when the app is currently in Dark Mode.
- */
 export async function exportElementAsPdf(
   sourceEl: HTMLElement,
   options: ExportDocumentOptions
@@ -300,19 +289,29 @@ export async function exportElementAsPdf(
     theme: 'light',
   });
 
+  // On native Android (Capacitor), use Android's native PrintManager so "Save as PDF" works reliably.
+  const nativePlugin = getNativePlugin();
+  if (isNativeAndroid() && nativePlugin?.printHtml) {
+    await nativePlugin.printHtml({ html: htmlDoc, title: options.title || 'FolioMD Note' });
+    return;
+  }
+
   return new Promise<void>((resolve, reject) => {
     const iframe = document.createElement('iframe');
     iframe.setAttribute('aria-hidden', 'true');
     iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
+    iframe.style.left = '-9999px';
+    iframe.style.top = '0';
+    iframe.style.width = '210mm';
+    iframe.style.height = '297mm';
     iframe.style.border = '0';
     iframe.style.opacity = '0';
     iframe.style.pointerEvents = 'none';
 
+    let cleaned = false;
     const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
       if (iframe.parentNode) {
         iframe.parentNode.removeChild(iframe);
       }
@@ -336,18 +335,16 @@ export async function exportElementAsPdf(
           win.addEventListener('afterprint', handleAfterPrint);
           win.focus();
           win.print();
-          // Fallback cleanup in case afterprint does not fire in certain mobile browsers
           window.setTimeout(() => {
             cleanup();
             resolve();
-          }, 4000);
+          }, 30000);
         } catch (err) {
           cleanup();
           reject(err);
         }
       };
 
-      // Wait for fonts & embedded images inside the print frame to finish decoding
       const fontsReady =
         win.document.fonts && 'ready' in win.document.fonts
           ? win.document.fonts.ready.catch(() => undefined)
@@ -359,8 +356,15 @@ export async function exportElementAsPdf(
           img.complete
             ? Promise.resolve()
             : new Promise<void>((res) => {
-                img.onload = () => res();
-                img.onerror = () => res();
+                const timer = window.setTimeout(res, 4000);
+                img.onload = () => {
+                  window.clearTimeout(timer);
+                  res();
+                };
+                img.onerror = () => {
+                  window.clearTimeout(timer);
+                  res();
+                };
               })
         )
       );
@@ -379,23 +383,28 @@ export async function exportElementAsPdf(
  * Downloads a fully self-contained offline HTML document with KaTeX, Mermaid SVGs,
  * SVG math plots, Highlight.js code, tables, and embedded images.
  */
-export function exportElementAsHtml(
+export async function exportElementAsHtml(
   sourceEl: HTMLElement,
   fileName: string,
   options: ExportDocumentOptions
-): void {
+): Promise<{ path?: string; method: 'native' | 'web' }> {
   const htmlDoc = buildStandaloneHtmlDocument(sourceEl, options);
   const safeBase = stripExtension(fileName).replace(/[^\w\s.-]/g, '').trim() || 'note';
   const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
-  triggerBlobDownload(blob, `${safeBase}.html`);
+  const res = await saveBlobFile(blob, `${safeBase}.html`);
+  return { path: res.path, method: res.method };
 }
 
 /**
  * Downloads the raw Markdown file directly.
  */
-export function exportRawMarkdown(file: VaultFile): void {
+export async function exportRawMarkdown(
+  file: VaultFile
+): Promise<{ path?: string; method: 'native' | 'web' }> {
   const blob = new Blob([file.content], { type: 'text/markdown;charset=utf-8' });
-  triggerBlobDownload(blob, file.name.endsWith('.md') ? file.name : `${file.name}.md`);
+  const targetName = file.name.endsWith('.md') ? file.name : `${file.name}.md`;
+  const res = await saveBlobFile(blob, targetName);
+  return { path: res.path, method: res.method };
 }
 
 /**
@@ -409,7 +418,7 @@ export async function exportNoteBundleZip(
   sourceEl: HTMLElement | null,
   mediaAssets: Record<string, MediaAsset>,
   options: ExportDocumentOptions
-): Promise<void> {
+): Promise<{ path?: string; method: 'native' | 'web' }> {
   const zip = new JSZip();
   const safeBase = stripExtension(file.name).replace(/[^\w\s.-]/g, '').trim() || 'note';
 
@@ -430,16 +439,21 @@ export async function exportNoteBundleZip(
 
   if (matchedIds.size > 0) {
     const attachDir = zip.folder('attachments');
+    const usedNames = new Set<string>();
     matchedIds.forEach((id) => {
       const asset = mediaAssets[id];
       if (!asset || !attachDir) return;
       const base64 = asset.dataUrl.split(',')[1];
       if (base64) {
-        attachDir.file(asset.name, base64, { base64: true });
+        let name = asset.name || `${id}.bin`;
+        if (usedNames.has(name)) name = `${id}-${name}`;
+        usedNames.add(name);
+        attachDir.file(name, base64, { base64: true });
       }
     });
   }
 
   const blob = await zip.generateAsync({ type: 'blob' });
-  triggerBlobDownload(blob, `${safeBase}-bundle.zip`);
+  const res = await saveBlobFile(blob, `${safeBase}-bundle.zip`);
+  return { path: res.path, method: res.method };
 }

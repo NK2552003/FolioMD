@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -526,37 +526,52 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
   const initialParsed = useMemo(() => markdownToNotionBlocks(file.content), [file.id, file.content]);
   const [blocks, setBlocks] = useState<NotionBlock[]>(initialParsed.blocks);
   const [frontmatterRaw, setFrontmatterRaw] = useState(initialParsed.frontmatterRaw);
+  const lastEmittedRef = useRef<string>(file.content);
 
-  // Sync if user switches to a different file or external edit happens
+  // Sync if user switches to a different file OR an external edit occurs (e.g. Version Restore / AI Chat Append)
   useEffect(() => {
+    if (file.content === lastEmittedRef.current && blocks.length > 0) return;
     const reparsed = markdownToNotionBlocks(file.content);
     setFrontmatterRaw(reparsed.frontmatterRaw);
     setBlocks(reparsed.blocks);
-  }, [file.id]);
+    lastEmittedRef.current = file.content;
+  }, [file.id, file.content]);
 
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
   const [menuBlockId, setMenuBlockId] = useState<string | null>(null);
   const [openToggles, setOpenToggles] = useState<Record<string, boolean>>({});
 
+  useEffect(() => {
+    if (!menuBlockId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuBlockId(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuBlockId]);
+
   const commitBlocks = (next: NotionBlock[]) => {
+    if (file.locked) return;
     setBlocks(next);
-    if (!file.locked) {
-      onChangeContent(notionBlocksToMarkdown(frontmatterRaw, next));
-    }
+    const serialized = notionBlocksToMarkdown(frontmatterRaw, next);
+    lastEmittedRef.current = serialized;
+    onChangeContent(serialized);
   };
 
   const updateBlock = (id: string, patch: Partial<NotionBlock>) => {
+    if (file.locked) return;
     commitBlocks(blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
   };
 
   const insertBlockAfter = (index: number, type: NotionBlockType = 'paragraph') => {
+    if (file.locked) return;
     const newBlock: NotionBlock = {
       id: `blk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       type,
       text:
         type === 'embed'
-          ? 'https://www.youtube.com/watch?v=fNk_zzaMoSs'
+          ? ''
           : type === 'progress'
           ? 'Milestone Progress'
           : '',
@@ -826,10 +841,13 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                   </div>
                 )}
 
-                {block.type === 'numbered' && (
+                {block.type === 'numbered' && (() => {
+                  let listNum = 1;
+                  for (let k = idx - 1; k >= 0 && blocks[k].type === 'numbered'; k--) listNum++;
+                  return (
                   <div className="flex items-start gap-2 py-0.5">
                     <span className="text-xs font-mono font-semibold text-[#64748B] leading-6 tabular-nums">
-                      {idx + 1}.
+                      {listNum}.
                     </span>
                     <input
                       value={block.text}
@@ -848,7 +866,8 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                       className="flex-1 bg-transparent text-sm leading-6 text-[#0F172A] dark:text-[#E2E8F0] outline-none"
                     />
                   </div>
-                )}
+                  );
+                })()}
 
                 {block.type === 'quote' && (
                   <div className="border-l-[3px] border-[#1D4ED8] dark:border-[#3B82F6] pl-3.5 py-1">
@@ -1095,7 +1114,7 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                         deleteBlock(idx);
                       }
                     }}
-                    placeholder="Type text, [[wikilinks]], @date(2026-12-10), or click ⋮⋮ to turn into another block..."
+                    placeholder="Type text, [[wikilinks]], @today, or tap ⋮⋮ to turn into another block..."
                     className={`w-full bg-transparent outline-none resize-none leading-relaxed text-[#0F172A] dark:text-[#E2E8F0] ${
                       block.type === 'raw' ? 'font-mono text-xs p-2 rounded-lg bg-[#F8F9FA] dark:bg-[#13161B]' : 'text-sm'
                     }`}
@@ -1203,6 +1222,7 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                           onClick={() => {
                             updateBlock(block.id, {
                               type: opt.type,
+                              text: opt.type === 'toggle' ? '' : block.text,
                               meta:
                                 opt.type === 'synced'
                                   ? Object.keys(syncedBlocks)[0] || 'sync-study-checklist'

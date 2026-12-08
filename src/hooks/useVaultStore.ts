@@ -37,11 +37,13 @@ import type {
 import { formatAiChatAsAppendBlock, formatAiChatAsMarkdown } from '../utils/aiChatDetector';
 import { buildVaultIndex, detectFileMeta, stripExtension } from '../utils/autoDetect';
 import { compressImageToMediaAsset } from '../utils/imageCompress';
+import { getAppVersion, saveBlobFile, syncSystemAppearance } from '../utils/nativeBridge';
 
 const STORAGE_KEY = 'foliomd_vault_v2';
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function buildInitialPedometer(): PedometerDay[] {
@@ -226,19 +228,20 @@ export function useVaultStore() {
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  // Persist locally
+  // Persist locally (surface quota error instead of silent data loss)
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
-      // ignore storage quota overflow
+      setToast('Storage limit reached — remove large attachments or export a Vault ZIP');
     }
   }, [state]);
 
-  // Sync HTML theme, system font follow, text scale, and padding density
+  // Sync HTML theme, native Android system bars, system font follow, text scale, and padding density
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.toggle('dark', resolvedTheme === 'dark');
+    const isDark = resolvedTheme === 'dark';
+    root.classList.toggle('dark', isDark);
 
     root.classList.remove('font-mode-system', 'font-mode-sans', 'font-mode-serif');
     root.classList.add(`font-mode-${state.settings.fontPreference}`);
@@ -249,10 +252,7 @@ export function useVaultStore() {
     root.classList.remove('pad-compact', 'pad-comfortable', 'pad-relaxed');
     root.classList.add(`pad-${state.settings.paddingDensity}`);
 
-    const meta = document.getElementById('theme-color-meta');
-    if (meta) {
-      meta.setAttribute('content', resolvedTheme === 'dark' ? '#0B0D10' : '#FFFFFF');
-    }
+    syncSystemAppearance(isDark);
   }, [resolvedTheme, state.settings]);
 
   const activeFiles = useMemo(() => state.files.filter((f) => !f.trashedAt), [state.files]);
@@ -355,10 +355,13 @@ export function useVaultStore() {
 
   const closeTab = useCallback((fileId: string) => {
     setState((prev) => {
-      const remaining = prev.openTabIds.filter((id) => id !== fileId);
+      const activeOnly = prev.files.filter((f) => !f.trashedAt);
+      const remaining = prev.openTabIds.filter(
+        (id) => id !== fileId && activeOnly.some((f) => f.id === id)
+      );
       const nextActive =
         prev.activeFileId === fileId
-          ? remaining[remaining.length - 1] || prev.files[0]?.id || ''
+          ? remaining[remaining.length - 1] || activeOnly[0]?.id || ''
           : prev.activeFileId;
       return {
         ...prev,
@@ -640,7 +643,7 @@ export function useVaultStore() {
     (title: string, headingText?: string) => {
       const cleanedTitle = stripExtension(title.trim());
       const normalized = cleanedTitle.toLowerCase();
-      const existing = state.files.find(
+      const existing = activeFiles.find(
         (f) =>
           stripExtension(f.name).toLowerCase() === normalized ||
           f.name.toLowerCase() === title.trim().toLowerCase() ||
@@ -661,14 +664,17 @@ export function useVaultStore() {
           .replace(/[^\w\s-]/g, '')
           .trim()
           .replace(/\s+/g, '-');
-        window.setTimeout(() => {
-          const el = document.querySelector(`[id^="${slug}"]`);
-          el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 120);
+        if (slug) {
+          window.setTimeout(() => {
+            const safeSlug = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(slug) : slug;
+            const el = document.querySelector(`[id^="${safeSlug}"]`);
+            el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 120);
+        }
       }
       return targetId;
     },
-    [state.files, vaultIndex.byFileId, openFile, createFile]
+    [activeFiles, vaultIndex.byFileId, openFile, createFile]
   );
 
   const renameFile = useCallback(
@@ -1039,58 +1045,76 @@ export function useVaultStore() {
     [state.folders, showToast]
   );
 
-  const exportActiveMarkdown = useCallback(() => {
+  const exportActiveMarkdown = useCallback(async () => {
     if (!activeFile) return;
-    const blob = new Blob([activeFile.content], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = activeFile.name;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast(`Exported ${activeFile.name}`);
+    try {
+      const blob = new Blob([activeFile.content], { type: 'text/markdown;charset=utf-8' });
+      const res = await saveBlobFile(blob, activeFile.name);
+      showToast(
+        res.method === 'native' && res.path
+          ? `Saved ${activeFile.name} to ${res.path}`
+          : `Exported ${activeFile.name}`
+      );
+    } catch {
+      showToast(`Failed to export ${activeFile.name}`);
+    }
   }, [activeFile, showToast]);
 
   const exportVaultZip = useCallback(async () => {
-    const zip = new JSZip();
-    const folderLookup = new Map(state.folders.map((fo) => [fo.id, fo.name]));
-    for (const f of state.files) {
-      const folderName = f.folderId ? folderLookup.get(f.folderId) : null;
-      const path = folderName ? `${folderName}/${f.name}` : f.name;
-      zip.file(path, f.content);
-    }
-    for (const asset of Object.values(state.mediaAssets)) {
-      const commaIdx = asset.dataUrl.indexOf(',');
-      if (commaIdx !== -1) {
-        const base64 = asset.dataUrl.slice(commaIdx + 1);
-        zip.file(`attachments/${asset.name}`, base64, { base64: true });
+    try {
+      const zip = new JSZip();
+      const folderLookup = new Map(state.folders.map((fo) => [fo.id, fo.name]));
+      const usedPaths = new Set<string>();
+      for (const f of activeFiles) {
+        const folderName = f.folderId ? folderLookup.get(f.folderId) : null;
+        let path = folderName ? `${folderName}/${f.name}` : f.name;
+        let suffix = 1;
+        while (usedPaths.has(path)) {
+          path = folderName ? `${folderName}/${suffix}-${f.name}` : `${suffix}-${f.name}`;
+          suffix++;
+        }
+        usedPaths.add(path);
+        zip.file(path, f.content);
       }
+      const usedAttachments = new Set<string>();
+      for (const asset of Object.values(state.mediaAssets)) {
+        const commaIdx = asset.dataUrl.indexOf(',');
+        if (commaIdx !== -1) {
+          const base64 = asset.dataUrl.slice(commaIdx + 1);
+          let name = asset.name || `${asset.id}.bin`;
+          if (usedAttachments.has(name)) name = `${asset.id}-${name}`;
+          usedAttachments.add(name);
+          zip.file(`attachments/${name}`, base64, { base64: true });
+        }
+      }
+      zip.file(
+        'foliomd-backup-metadata.json',
+        JSON.stringify(
+          {
+            exportedAt: new Date().toISOString(),
+            version: getAppVersion(),
+            timeline: state.manualEvents,
+            citations: state.citations,
+            courses: state.courses,
+            pedometer: state.pedometerDays,
+            attachmentCount: Object.keys(state.mediaAssets).length,
+          },
+          null,
+          2
+        )
+      );
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const fileName = `FolioMD-Vault-${todayIso()}.zip`;
+      const res = await saveBlobFile(blob, fileName);
+      showToast(
+        res.method === 'native' && res.path
+          ? `Saved Vault ZIP to ${res.path}`
+          : 'Exported complete vault ZIP'
+      );
+    } catch {
+      showToast('Failed to export Vault ZIP');
     }
-    zip.file(
-      'foliomd-backup-metadata.json',
-      JSON.stringify(
-        {
-          exportedAt: new Date().toISOString(),
-          version: '1.3.0',
-          timeline: state.manualEvents,
-          citations: state.citations,
-          courses: state.courses,
-          pedometer: state.pedometerDays,
-          attachmentCount: Object.keys(state.mediaAssets).length,
-        },
-        null,
-        2
-      )
-    );
-    const blob = await zip.generateAsync({ type: 'blob' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `FolioMD-Vault-${todayIso()}.zip`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Exported complete vault ZIP');
-  }, [state.files, state.folders, state.mediaAssets, state.manualEvents, state.citations, state.courses, state.pedometerDays, showToast]);
+  }, [activeFiles, state.folders, state.mediaAssets, state.manualEvents, state.citations, state.courses, state.pedometerDays, showToast]);
 
   // Image attachments
   const addImageAttachments = useCallback(
@@ -1136,8 +1160,8 @@ export function useVaultStore() {
   // Rich Media Attachments (PDF, Audio, Video stored offline in mediaAssets)
   const addRichMediaAttachment = useCallback(
     async (file: File): Promise<MediaAsset | null> => {
-      if (file.size > 6 * 1024 * 1024) {
-        showToast('Media file must be under 6 MB for offline storage');
+      if (file.size > 2.5 * 1024 * 1024) {
+        showToast('Media file must be under 2.5 MB for reliable offline storage');
         return null;
       }
       return new Promise((resolve) => {

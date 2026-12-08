@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Archive,
   Check,
@@ -50,6 +50,15 @@ export const ExportNoteModal: React.FC<ExportNoteModalProps> = ({
   const [busyAction, setBusyAction] = useState<'pdf' | 'html' | 'md' | 'zip' | null>(null);
   const [doneAction, setDoneAction] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   const docTitle =
     (typeof analytics.frontmatter.title === 'string' && analytics.frontmatter.title.trim()) ||
     stripExtension(file.name);
@@ -94,29 +103,41 @@ export const ExportNoteModal: React.FC<ExportNoteModalProps> = ({
     }
   };
 
-  const handleExportHtml = () => {
+  const handleExportHtml = async () => {
     const el = previewContainerRef.current;
     if (!el) return;
     setBusyAction('html');
     try {
-      exportElementAsHtml(el, file.name, {
+      const res = await exportElementAsHtml(el, file.name, {
         title: docTitle,
         subtitle: docSubtitle,
         paperSize,
         theme: exportTheme,
         includeHeader,
       });
-      markDone('html', `Exported ${stripExtension(file.name)}.html`);
+      markDone(
+        'html',
+        res.method === 'native' && res.path
+          ? `Saved to ${res.path}`
+          : `Exported ${stripExtension(file.name)}.html`
+      );
+    } catch {
+      onShowToast('Failed to export offline HTML');
     } finally {
       setBusyAction(null);
     }
   };
 
-  const handleExportMd = () => {
+  const handleExportMd = async () => {
     setBusyAction('md');
     try {
-      exportRawMarkdown(file);
-      markDone('md', `Exported ${file.name}`);
+      const res = await exportRawMarkdown(file);
+      markDone(
+        'md',
+        res.method === 'native' && res.path ? `Saved to ${res.path}` : `Exported ${file.name}`
+      );
+    } catch {
+      onShowToast(`Failed to export ${file.name}`);
     } finally {
       setBusyAction(null);
     }
@@ -125,14 +146,21 @@ export const ExportNoteModal: React.FC<ExportNoteModalProps> = ({
   const handleExportBundle = async () => {
     setBusyAction('zip');
     try {
-      await exportNoteBundleZip(file, previewContainerRef.current, mediaAssets, {
+      const res = await exportNoteBundleZip(file, previewContainerRef.current, mediaAssets, {
         title: docTitle,
         subtitle: docSubtitle,
         paperSize,
         theme: exportTheme,
         includeHeader,
       });
-      markDone('zip', `Exported ${stripExtension(file.name)}-bundle.zip`);
+      markDone(
+        'zip',
+        res.method === 'native' && res.path
+          ? `Saved bundle to ${res.path}`
+          : `Exported ${stripExtension(file.name)}-bundle.zip`
+      );
+    } catch {
+      onShowToast('Failed to export note bundle ZIP');
     } finally {
       setBusyAction(null);
     }
@@ -146,7 +174,7 @@ export const ExportNoteModal: React.FC<ExportNoteModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center safe-inset-modal"
           onClick={onClose}
         >
           <motion.div
@@ -155,7 +183,7 @@ export const ExportNoteModal: React.FC<ExportNoteModalProps> = ({
             exit={{ opacity: 0, y: 10, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-5xl max-h-[92dvh] rounded-3xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-2xl flex flex-col overflow-hidden"
+            className="w-full max-w-5xl max-h-[calc(100dvh-2rem-var(--sat)-var(--sab))] rounded-3xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-2xl flex flex-col overflow-hidden"
           >
             {/* Header */}
             <div className="flex items-center justify-between gap-3 px-4 sm:px-5 h-13 border-b border-[#E2E8F0] dark:border-[#232832] shrink-0">
@@ -180,10 +208,10 @@ export const ExportNoteModal: React.FC<ExportNoteModalProps> = ({
               </button>
             </div>
 
-            {/* Responsive Split: Left Controls + Right Live Print Preview */}
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+            {/* Responsive Split: Scrollable on mobile so preview stays readable, side-by-side on desktop */}
+            <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
               {/* Controls Sidebar */}
-              <div className="w-full lg:w-80 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10] p-4 space-y-4 overflow-y-auto shrink-0">
+              <div className="w-full lg:w-80 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10] p-4 space-y-4 lg:overflow-y-auto shrink-0">
                 {/* Paper Size — Full-width Equal-Ratio Toggle */}
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
@@ -272,7 +300,7 @@ export const ExportNoteModal: React.FC<ExportNoteModalProps> = ({
                     <button
                       type="button"
                       disabled={busyAction !== null}
-                      onClick={handleExportHtml}
+                      onClick={() => void handleExportHtml()}
                       className="w-full h-11 px-3 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] hover:border-[#1D4ED8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0"
                     >
                       {doneAction === 'html' ? (
@@ -286,7 +314,7 @@ export const ExportNoteModal: React.FC<ExportNoteModalProps> = ({
                     <button
                       type="button"
                       disabled={busyAction !== null}
-                      onClick={handleExportMd}
+                      onClick={() => void handleExportMd()}
                       className="w-full h-11 px-3 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] hover:border-[#1D4ED8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0"
                     >
                       {doneAction === 'md' ? (

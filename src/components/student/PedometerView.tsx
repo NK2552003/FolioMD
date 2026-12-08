@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, Footprints, Pause, Play, Plus, RotateCcw } from 'lucide-react';
 import type { PedometerDay } from '../../types/vault';
+import { openNativeAppSettings, requestMotionPermission } from '../../utils/nativeBridge';
+
+function localTodayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 interface PedometerViewProps {
   days: PedometerDay[];
@@ -18,34 +24,74 @@ export const PedometerView: React.FC<PedometerViewProps> = ({
   onUpdateGoal,
 }) => {
   const [sensorActive, setSensorActive] = useState(false);
-  const [sensorNote, setSensorNote] = useState<string>('Idle · Tap sensor to count steps live on Android/mobile');
+  const [sensorNote, setSensorNote] = useState<string>('Idle · Tap Live Sensor to count steps on mobile/Android');
+  const [confirmReset, setConfirmReset] = useState(false);
   const lastStepTimeRef = useRef<number>(0);
+  const pendingStepsRef = useRef<number>(0);
+  const activeSecRef = useRef<number>(0);
+  const sawMotionEventRef = useRef<boolean>(false);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = localTodayIso();
   const today = days.find((d) => d.date === todayIso) || {
     date: todayIso,
     steps: 0,
     activeMin: 0,
   };
 
-  // Real DeviceMotion accelerometer peak detector
+  // Real DeviceMotion accelerometer peak detector with batched commits & Wake Lock
   useEffect(() => {
     if (!sensorActive) return;
+
+    sawMotionEventRef.current = false;
+    let wakeLock: { release?: () => Promise<void> } | null = null;
+    const navWake = navigator as unknown as {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release?: () => Promise<void> }> };
+    };
+    navWake.wakeLock?.request('screen').then((wl) => {
+      wakeLock = wl;
+    }).catch(() => {});
 
     const handleMotion = (event: DeviceMotionEvent) => {
       const acc = event.accelerationIncludingGravity;
       if (!acc || acc.x === null || acc.y === null || acc.z === null) return;
+      sawMotionEventRef.current = true;
       const mag = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
       const now = Date.now();
       // Peak threshold ~11.8 m/s^2 with 360ms debounce
       if (mag > 11.8 && now - lastStepTimeRef.current > 360) {
         lastStepTimeRef.current = now;
-        onAddSteps(1, 0);
+        pendingStepsRef.current += 1;
       }
     };
 
+    const flushInterval = window.setInterval(() => {
+      if (pendingStepsRef.current > 0) {
+        const count = pendingStepsRef.current;
+        pendingStepsRef.current = 0;
+        activeSecRef.current += 2;
+        const addMin = activeSecRef.current >= 60 ? Math.floor(activeSecRef.current / 60) : 0;
+        if (addMin > 0) activeSecRef.current %= 60;
+        onAddSteps(count, addMin);
+      }
+    }, 2000);
+
+    const noSensorCheck = window.setTimeout(() => {
+      if (!sawMotionEventRef.current) {
+        setSensorNote('No accelerometer data received — try walking with phone or use quick walk log below.');
+      }
+    }, 3500);
+
     window.addEventListener('devicemotion', handleMotion);
-    return () => window.removeEventListener('devicemotion', handleMotion);
+    return () => {
+      window.removeEventListener('devicemotion', handleMotion);
+      window.clearInterval(flushInterval);
+      window.clearTimeout(noSensorCheck);
+      if (pendingStepsRef.current > 0) {
+        onAddSteps(pendingStepsRef.current, 0);
+        pendingStepsRef.current = 0;
+      }
+      wakeLock?.release?.().catch(() => {});
+    };
   }, [sensorActive, onAddSteps]);
 
   const toggleSensor = async () => {
@@ -54,24 +100,15 @@ export const PedometerView: React.FC<PedometerViewProps> = ({
       setSensorNote('Sensor paused');
       return;
     }
-    if (!('DeviceMotionEvent' in window)) {
-      setSensorNote('Hardware motion sensor unavailable on this browser — use quick walk logging below.');
+    const perm = await requestMotionPermission();
+    if (perm === 'unsupported') {
+      setSensorNote('Hardware motion sensor unavailable on this device — use quick walk logging below.');
       return;
     }
-    const DME = DeviceMotionEvent as unknown as {
-      requestPermission?: () => Promise<'granted' | 'denied'>;
-    };
-    if (typeof DME?.requestPermission === 'function') {
-      try {
-        const res = await DME.requestPermission();
-        if (res !== 'granted') {
-          setSensorNote('Motion permission denied by OS');
-          return;
-        }
-      } catch {
-        setSensorNote('Motion permission unavailable');
-        return;
-      }
+    if (perm === 'denied') {
+      setSensorNote('Activity permission denied by OS — opening Android Settings if available.');
+      void openNativeAppSettings();
+      return;
     }
     setSensorActive(true);
     setSensorNote('Accelerometer active — walk with your phone to count steps live');
@@ -160,13 +197,25 @@ export const PedometerView: React.FC<PedometerViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={onResetToday}
-              className="w-full h-11 px-3 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#475569] dark:text-[#94A3B8] hover:border-[#1D4ED8] transition-colors min-w-0"
+              onClick={() => {
+                if (!confirmReset) {
+                  setConfirmReset(true);
+                  window.setTimeout(() => setConfirmReset(false), 3000);
+                  return;
+                }
+                setConfirmReset(false);
+                onResetToday();
+              }}
+              className={`w-full h-11 px-3 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors min-w-0 ${
+                confirmReset
+                  ? 'border-[#B91C1C] bg-[#FEE2E2] dark:bg-[#450A0A] text-[#B91C1C] dark:text-[#FCA5A5]'
+                  : 'border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] text-[#475569] dark:text-[#94A3B8] hover:border-[#1D4ED8]'
+              }`}
               title="Reset today steps"
               aria-label="Reset today steps"
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
-              <span className="truncate">Reset</span>
+              <span className="truncate">{confirmReset ? 'Tap to Confirm' : 'Reset'}</span>
             </button>
           </div>
           <p className="text-[11px] text-[#64748B] max-w-xs">{sensorNote}</p>

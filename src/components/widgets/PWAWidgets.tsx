@@ -37,8 +37,14 @@ export const PWAInstallButton: React.FC = () => {
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-5">
-            <div className="w-full max-w-sm rounded-3xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] p-5 shadow-2xl">
+          <div
+            onClick={() => setShowIOSGuide(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs safe-inset-modal"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-3xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] p-5 shadow-2xl"
+            >
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
                   Install FolioMD on Mobile
@@ -46,7 +52,8 @@ export const PWAInstallButton: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#64748B]"
+                  aria-label="Close install instructions"
+                  className="w-9 h-9 rounded-full inline-flex items-center justify-center hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#64748B]"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -76,35 +83,31 @@ export const PWAInstallButton: React.FC = () => {
 
 export const OfflineIndicator: React.FC = () => {
   const isOnline = useOnlineStatus();
-  const [visible, setVisible] = useState(!isOnline);
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
     if (isOnline) {
-      setVisible(false);
-      return;
+      setDismissed(false);
     }
-    setVisible(true);
-    const timer = window.setTimeout(() => {
-      setVisible(false);
-    }, 5000);
-    return () => window.clearTimeout(timer);
   }, [isOnline]);
 
   return (
     <AnimatePresence>
-      {!isOnline && visible && (
-        <motion.div
+      {!isOnline && !dismissed && (
+        <motion.button
+          type="button"
           role="status"
+          onClick={() => setDismissed(true)}
           initial={{ opacity: 0, scale: 0.85, y: 8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.85, y: 8 }}
           transition={{ duration: 0.2 }}
-          title="Offline Mode — Local vault synced locally"
-          aria-label="Offline Mode — Local vault synced locally"
-          className="fixed bottom-[5.25rem] lg:bottom-5 left-3 lg:left-5 z-50 w-9 h-9 inline-flex items-center justify-center rounded-full border border-[#B45309]/60 dark:border-[#F59E0B]/50 bg-[#FFFBEB]/95 dark:bg-[#291B07]/95 text-[#B45309] dark:text-[#F59E0B] shadow-md backdrop-blur-md"
+          title="Offline Mode — Local vault synced locally (tap to dismiss)"
+          aria-label="Offline Mode — tap to dismiss"
+          className="fixed safe-bottom-float right-3 lg:right-auto lg:left-5 z-50 w-9 h-9 inline-flex items-center justify-center rounded-full border border-[#B45309]/60 dark:border-[#F59E0B]/50 bg-[#FFFBEB]/95 dark:bg-[#291B07]/95 text-[#B45309] dark:text-[#F59E0B] shadow-md backdrop-blur-md"
         >
           <WifiOff className="w-4 h-4 shrink-0" />
-        </motion.div>
+        </motion.button>
       )}
     </AnimatePresence>
   );

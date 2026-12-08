@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isNativeApp } from '../utils/nativeBridge';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -7,17 +8,24 @@ interface BeforeInstallPromptEvent extends Event {
 
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => isNativeApp());
+  const [isNative] = useState<boolean>(() => isNativeApp());
   const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
+    if (isNative) {
+      setIsInstalled(true);
+      return;
+    }
+
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     setIsInstalled(isStandalone);
 
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    setIsIOS(/iphone|ipad|ipod/.test(userAgent));
+    const ua = window.navigator.userAgent.toLowerCase();
+    const isIPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+    setIsIOS(/iphone|ipad|ipod/.test(ua) || isIPadOS);
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -36,7 +44,7 @@ export function usePWAInstall() {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
-  }, []);
+  }, [isNative]);
 
   const install = async () => {
     if (!deferredPrompt) return false;
@@ -51,9 +59,10 @@ export function usePWAInstall() {
   };
 
   return {
-    isInstallable: !!deferredPrompt,
+    isInstallable: !isNative && !!deferredPrompt,
     isInstalled,
-    isIOS,
+    isNative,
+    isIOS: !isNative && isIOS,
     install,
   };
 }

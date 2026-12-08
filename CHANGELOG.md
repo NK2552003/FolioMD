@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to **FolioMD** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- **Android Native Bridge (`FolioMDNativePlugin` + `MainActivity`)**: Native Android runtime permissions (`POST_NOTIFICATIONS`, `ACTIVITY_RECOGNITION`, storage), system App Settings shortcut, Android notification channel, `MediaStore` file export to `Downloads/FolioMD/`, native Android `PrintManager` Vector PDF export, external browser URL handling, hardware Back button stack with double-tap-to-exit, and native Android `ACTION_VIEW` (Open `.md`/`.txt` with FolioMD) & `ACTION_SEND` (Share to FolioMD) intent handlers.
+- **Android Adaptive & Themed Launcher Icons**: Generated FolioMD adaptive vector icons (`ic_launcher_foreground`, Android 13+ `ic_launcher_monochrome`), all mipmap density PNGs (`mdpi`–`xxxhdpi`), Android 12+ splash screen configuration, and crisp regenerated PWA icons via `scripts/configure-android.mjs`.
+- **Automated Changelog & Zero-Hardcoding Release Pipeline**: Added `scripts/release-changelog.mjs` to auto-detect Conventional Commits & `CHANGELOG.md` entries, compute SemVer tags dynamically, update `CHANGELOG.md` & `package.json`, attach versioned APKs + `SHA256SUMS.txt`, and publish GitHub Releases automatically.
+- **Community & Governance Files**: Added `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `.github/release.yml`, PR template, and structured GitHub Issue Forms (`bug_report`, `feature_request`, `documentation`).
+- **Crash Recovery**: Added a top-level React `AppErrorBoundary` and an empty-vault fallback view in the editor.
+
+### Fixed
+
+- **Android Launcher Icon Missing**: Replaced Capacitor's placeholder launcher icons and splash screens with FolioMD's adaptive icon, monochrome icon, mipmap PNGs, and branded dark splash screen.
+- **Status Bar & Navigation Bar Overlaps**: Configured Capacitor 9 `SystemBars` (`insetsHandling: 'css'`, `initialViewportFitValueHint: 'cover'`), added a status-bar scrim, unified `--sat`/`--sab`/`--sal`/`--sar` safe-area offsets across every floating header, sub-header, mobile dock, FAB, toast, popover, side-peek drawer, modal, and fullscreen viewer, synced native status/navigation bar contrast icons with Light/Dark theme, and auto-hid the mobile dock while the soft keyboard is open.
+- **Permissions Not Enabling on Android**: Declared all required Android permissions in `AndroidManifest.xml`, bridged Onboarding, Settings, Pedometer, and Pomodoro alerts to real Android runtime permission prompts, and added direct "Open Android Settings" fallbacks for denied permissions.
+- **React Rules of Hooks Crashes**: Moved `useMemo` hooks before early returns in `MarkdownPreview` and `MathPlotBlock`.
+- **Android WebView Exports & Notifications**: Fixed silent `<a download>` and `window.print()` no-ops on Android WebView via native `MediaStore` saves and `PrintManager` PDF export, and replaced direct `new Notification()` calls (which throw on Android Chrome/WebView) with `showSafeNotification`.
+- **Editor & Study Suite Bugs**: Fixed `NotionBlockEditor` overwriting external edits (Version Restore / AI Chat Append), enforced `file.locked` across block & header controls, fixed consecutive numbered list counts, fixed Pomodoro timer resetting while typing, switched Pedometer/Timeline/Vault dates from UTC to local dates, added `'milestone'` filter and scrollable calendar in `StudyTimeline`, fixed Command Palette command filtering, fixed AI Chat Capture title clearing & ChatGPT/Claude JSON parsing, fixed transparent PNG-to-JPEG black backgrounds, fixed `localStorage` quota error surfacing, and stopped registering the Service Worker inside the native Android APK so APK updates never serve stale cached bundles.
+- **CI/CD Dependencies & Toolchains**: Removed the conflicting unused `esbuild@^0.25.0` devDependency and upgraded CI to Node.js 24 and Java 21 for Capacitor 9 + Gradle 9.8.
+
+### Security
+
+- Replaced `new Function(...)` in `MathPlotBlock` with a safe recursive-descent math expression parser (`src/utils/safeMathParser.ts`).
+- Switched Mermaid rendering from `securityLevel: 'loose'` to `securityLevel: 'strict'` with `suppressErrorRendering: true`.
+- Added strict URL protocol sanitization (`http:`, `https:`, `mailto:`, `tel:`) across Markdown links, bookmarks, database URL cells, and rich media embeds, and escaped raw KaTeX fallback output with `trust: false`.
+- Removed `allow-same-origin` from untrusted embedded iframes and set `allowMixedContent: false` in `capacitor.config.ts`.

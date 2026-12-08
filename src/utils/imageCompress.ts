@@ -26,9 +26,13 @@ export async function compressImageToMediaAsset(file: File): Promise<MediaAsset>
           reject(new Error('Canvas unavailable'));
           return;
         }
+        const mimeType = file.type === 'image/png' && file.size < 250_000 ? 'image/png' : 'image/jpeg';
+        if (mimeType === 'image/jpeg') {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, width, height);
+        }
         ctx.drawImage(img, 0, 0, width, height);
 
-        const mimeType = file.type === 'image/png' && file.size < 250_000 ? 'image/png' : 'image/jpeg';
         const dataUrl = canvas.toDataURL(mimeType, 0.84);
         const safeName = (file.name || `image-${Date.now()}.jpg`).replace(/[^a-zA-Z0-9._-]/g, '_');
 

@@ -25,6 +25,7 @@ import type {
   PomodoroSession,
   StudySubTab,
 } from '../../types/vault';
+import { copyTextSafely } from '../../utils/nativeBridge';
 import { HangingRopes } from '../ui/HangingRopes';
 import { PedometerView } from './PedometerView';
 
@@ -145,7 +146,7 @@ export const StudentToolkit: React.FC<StudentToolkitProps> = ({
   const [citeKey, setCiteKey] = useState('');
   const [citeTitle, setCiteTitle] = useState('');
   const [citeAuthors, setCiteAuthors] = useState('');
-  const [citeYear, setCiteYear] = useState('2026');
+  const [citeYear, setCiteYear] = useState(() => String(new Date().getFullYear()));
   const [citeVenue, setCiteVenue] = useState('');
   const [citeType, setCiteType] = useState<CitationItem['type']>('article');
 
@@ -192,7 +193,7 @@ export const StudentToolkit: React.FC<StudentToolkitProps> = ({
   return (
     <div className="relative h-full bg-white dark:bg-[#0B0D10] overflow-hidden">
       {/* Mobile: Stacked Toast-Deck Header | Desktop (sm+): Suspended Bulletin Sub-Header */}
-      <div className="pointer-events-none absolute top-[3.35rem] sm:top-[3.75rem] inset-x-5 sm:inset-x-9 z-30 flex flex-col items-center">
+      <div className="pointer-events-none absolute safe-top-sub inset-x-5 sm:inset-x-9 z-30 flex flex-col items-center">
         <div className="flex flex-col items-center max-w-full">
           <HangingRopes className="w-full" />
           <div className="pointer-events-auto max-w-full rounded-b-[22px] rounded-t-2xl sm:rounded-2xl floating-toast-layer-2 px-1.5 pt-2.5 pb-1.5 sm:py-1.5 overflow-x-auto no-scrollbar">
@@ -239,7 +240,7 @@ export const StudentToolkit: React.FC<StudentToolkitProps> = ({
 
       {/* Scrollable Active Toolkit Body Glides Smoothly Behind Floating Capsules */}
       <div className="h-full overflow-y-auto">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-[7.75rem] sm:pt-[8.25rem] pb-32 lg:pb-12">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 safe-pt-content safe-pb-content">
           {/* 1. FLASHCARDS */}
           {activeSubTab === 'flashcards' && (
             <div className="space-y-6">
@@ -744,9 +745,11 @@ export const StudentToolkit: React.FC<StudentToolkitProps> = ({
                         <button
                           type="button"
                           onClick={async () => {
-                            await navigator.clipboard.writeText(formatted);
-                            setCopiedId(c.id);
-                            setTimeout(() => setCopiedId(null), 1500);
+                            const ok = await copyTextSafely(formatted);
+                            if (ok) {
+                              setCopiedId(c.id);
+                              setTimeout(() => setCopiedId(null), 1500);
+                            }
                           }}
                           className="w-full h-11 px-3 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] hover:border-[#1D4ED8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors min-w-0"
                         >
@@ -886,7 +889,7 @@ export const StudentToolkit: React.FC<StudentToolkitProps> = ({
                     code: newCourseCode.trim().toUpperCase(),
                     name: newCourseName.trim(),
                     credits: Math.max(1, Number(newCourseCredits) || 3),
-                    semester: 'Fall 2026',
+                    semester: `Term ${new Date().getFullYear()}`,
                     components: [
                       { id: `cmp-${Date.now()}-1`, name: 'Assignments', weight: 40, score: 90 },
                       { id: `cmp-${Date.now()}-2`, name: 'Midterm', weight: 25, score: 88 },

@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import mermaid from 'mermaid';
 import { Check, Copy, Download, Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { copyTextSafely, registerBackHandler, saveBlobFile } from '../../utils/nativeBridge';
 
 interface MermaidBlockProps {
   code: string;
@@ -29,7 +30,8 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = ({ code, theme }) => {
       try {
         mermaid.initialize({
           startOnLoad: false,
-          securityLevel: 'loose',
+          securityLevel: 'strict',
+          suppressErrorRendering: true,
           theme: theme === 'dark' ? 'dark' : 'neutral',
           fontFamily: 'DM Sans, system-ui, sans-serif',
           themeVariables:
@@ -71,21 +73,34 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = ({ code, theme }) => {
     };
   }, [code, theme, uniqueId]);
 
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpanded(false);
+    };
+    window.addEventListener('keydown', onKey);
+    const unregBack = registerBackHandler(() => {
+      setExpanded(false);
+      return true;
+    });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      unregBack();
+    };
+  }, [expanded]);
+
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+    const ok = await copyTextSafely(code);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    }
   };
 
   const handleDownloadSvg = () => {
     if (!svg) return;
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'diagram.svg';
-    a.click();
-    URL.revokeObjectURL(url);
+    void saveBlobFile(blob, 'diagram.svg');
   };
 
   const resetModalView = () => {
@@ -151,7 +166,7 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = ({ code, theme }) => {
 
       {expanded && (
         <div className="fixed inset-0 z-50 bg-black/70 flex flex-col">
-          <div className="flex items-center justify-between px-4 py-3 bg-white dark:bg-[#13161B] border-b border-[#E2E8F0] dark:border-[#232832]">
+          <div className="flex items-center justify-between px-4 pb-3 pt-[calc(0.75rem+var(--sat))] bg-white dark:bg-[#13161B] border-b border-[#E2E8F0] dark:border-[#232832]">
             <span className="text-sm font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
               Diagram Inspector (Drag to pan)
             </span>
@@ -194,8 +209,9 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = ({ code, theme }) => {
             </div>
           </div>
           <div
-            className="flex-1 bg-white dark:bg-[#0B0D10] overflow-hidden cursor-grab active:cursor-grabbing flex items-center justify-center"
+            className="flex-1 bg-white dark:bg-[#0B0D10] overflow-hidden cursor-grab active:cursor-grabbing flex items-center justify-center touch-none pb-safe"
             onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
               dragRef.current = {
                 active: true,
                 sx: e.clientX,
@@ -212,6 +228,9 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = ({ code, theme }) => {
               });
             }}
             onPointerUp={() => {
+              dragRef.current.active = false;
+            }}
+            onPointerCancel={() => {
               dragRef.current.active = false;
             }}
             onPointerLeave={() => {

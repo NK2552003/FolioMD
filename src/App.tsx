@@ -37,6 +37,14 @@ import type { NoteTemplate } from './data/templates';
 import { useVaultStore } from './hooks/useVaultStore';
 import type { AppSection, DetectedAiChat, EditorViewMode, StudySubTab } from './types/vault';
 import { detectAndParseAiChat } from './utils/aiChatDetector';
+import {
+  consumePendingNativeIntent,
+  dispatchAppBack,
+  exitNativeApp,
+  isNativeAndroid,
+  showSafeNotification,
+  type IncomingNativeIntent,
+} from './utils/nativeBridge';
 
 const POMODORO_DURATIONS = {
   focus: 25 * 60,
@@ -52,6 +60,7 @@ export default function App() {
   const vault = useVaultStore();
 
   const [section, setSection] = useState<AppSection>('editor');
+  const [selectedDatabaseId, setSelectedDatabaseId] = useState<string | null>(null);
   const [studySubTab, setStudySubTab] = useState<StudySubTab>('flashcards');
   const [editorMode, setEditorMode] = useState<EditorViewMode>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'split' : 'read'
@@ -62,7 +71,11 @@ export default function App() {
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [mobileFabOpen, setMobileFabOpen] = useState(false);
   const [dockVisible, setDockVisible] = useState(true);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const scrollPosMapRef = useRef<WeakMap<EventTarget, number>>(new WeakMap());
+  const lastBackPressRef = useRef<number>(0);
+  const vaultRef = useRef(vault);
+  vaultRef.current = vault;
 
   // Android AI App Auto-Detection & Capture Modal state
   const [detectedAiChat, setDetectedAiChat] = useState<DetectedAiChat | null>(null);
@@ -140,7 +153,116 @@ export default function App() {
     });
   }, [vault.importDeviceFiles]);
 
-  // Global keyboard shortcuts (Ctrl/Cmd+K Command Palette, Ctrl/Cmd+B Sidebar)
+  // Hide mobile floating dock while typing (soft keyboard open)
+  useEffect(() => {
+    const isEditable = (el: Element | null) =>
+      !!el &&
+      (el.tagName === 'INPUT' ||
+        el.tagName === 'TEXTAREA' ||
+        (el as HTMLElement).isContentEditable);
+
+    const onFocusIn = (e: FocusEvent) => {
+      if (window.innerWidth < 1024 && isEditable(e.target as Element | null)) {
+        setKeyboardOpen(true);
+      }
+    };
+    const onFocusOut = () => {
+      window.setTimeout(() => {
+        if (!isEditable(document.activeElement)) {
+          setKeyboardOpen(false);
+        }
+      }, 120);
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+  }, []);
+
+  // Native Android Open-With (.md/.txt) & Share-To intent handler
+  useEffect(() => {
+    const handleIncomingIntent = (intent: IncomingNativeIntent | null) => {
+      if (!intent) return;
+      if (intent.type === 'file' && typeof intent.content === 'string') {
+        const name = (intent.fileName || 'Shared Note.md').trim();
+        const fileObj = new File([intent.content], name, {
+          type: intent.mimeType || 'text/markdown',
+        });
+        void vaultRef.current.importDeviceFiles([fileObj]).then(() => {
+          setSection('editor');
+        });
+      } else if (intent.type === 'share') {
+        const text = (intent.content || '').trim();
+        const combined = text || `${intent.title || 'Shared Note'}\n${intent.url || ''}`.trim();
+        if (!combined) return;
+        const detected = detectAndParseAiChat(combined, intent.title, intent.url, true);
+        if (detected) {
+          setDetectedAiChat(detected);
+        } else {
+          const title = (intent.title || 'Shared Note').replace(/[\\/:*?"<>|]/g, '').trim();
+          vaultRef.current.createFile(`${title || 'Shared Note'}.md`, null, combined);
+          setSection('editor');
+        }
+      }
+    };
+
+    void consumePendingNativeIntent().then(handleIncomingIntent);
+
+    const onNativeIntentEvent = (e: Event) => {
+      const detail = (e as CustomEvent<IncomingNativeIntent>).detail;
+      handleIncomingIntent(detail);
+    };
+    window.addEventListener('foliomd:intent', onNativeIntentEvent);
+    return () => window.removeEventListener('foliomd:intent', onNativeIntentEvent);
+  }, []);
+
+  // Native Android hardware/gesture Back button handler
+  useEffect(() => {
+    const onNativeBack = () => {
+      if (dispatchAppBack()) return;
+      if (commandOpen) {
+        setCommandOpen(false);
+        return;
+      }
+      if (exportModalOpen) {
+        setExportModalOpen(false);
+        return;
+      }
+      if (aiModalOpen) {
+        setAiModalOpen(false);
+        setAiModalInitial(null);
+        return;
+      }
+      if (mobileFabOpen) {
+        setMobileFabOpen(false);
+        return;
+      }
+      if (detectedAiChat) {
+        setDetectedAiChat(null);
+        return;
+      }
+      if (section !== 'editor') {
+        setSection('editor');
+        return;
+      }
+      if (isNativeAndroid()) {
+        const now = Date.now();
+        if (now - lastBackPressRef.current < 2200) {
+          exitNativeApp();
+        } else {
+          lastBackPressRef.current = now;
+          vaultRef.current.showToast('Press back again to exit FolioMD');
+        }
+      }
+    };
+
+    window.addEventListener('foliomd:back', onNativeBack);
+    return () => window.removeEventListener('foliomd:back', onNativeBack);
+  }, [commandOpen, exportModalOpen, aiModalOpen, mobileFabOpen, detectedAiChat, section]);
+
+  // Global keyboard shortcuts (Ctrl/Cmd+K Command Palette, Ctrl/Cmd+B Sidebar, Esc for mobile FAB)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -149,11 +271,13 @@ export default function App() {
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setSidebarOpen((v) => !v);
+      } else if (e.key === 'Escape' && mobileFabOpen) {
+        setMobileFabOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [mobileFabOpen]);
 
   // Auto-hide mobile floating dock on downward scroll and reveal smoothly on upward scroll
   useEffect(() => {
@@ -190,35 +314,36 @@ export default function App() {
     return () => document.removeEventListener('scroll', onScrollCapture, true);
   }, [mobileFabOpen]);
 
-  // Pomodoro tick interval + native notification when granted
+  // Pomodoro tick interval (pure state updater; never resets while typing in vault)
   useEffect(() => {
     if (!pomodoroRunning) return;
     const id = window.setInterval(() => {
-      setPomodoroSec((prev) => {
-        if (prev <= 1) {
-          setPomodoroRunning(false);
-          if (pomodoroMode === 'focus') {
-            const activeFm = vault.activeFile
-              ? vault.vaultIndex.byFileId[vault.activeFile.id]?.frontmatter
-              : undefined;
-            vault.logPomodoroSession(
-              25,
-              typeof activeFm?.course === 'string' ? activeFm.course : 'Study',
-              vault.activeFile?.name || 'Focus Session'
-            );
-            if ('Notification' in window && Notification.permission === 'granted') {
-              new Notification('FolioMD Focus Complete', {
-                body: 'Great 25m focus session! Take a quick walk break.',
-              });
-            }
-          }
-          return POMODORO_DURATIONS[pomodoroMode];
-        }
-        return prev - 1;
-      });
+      setPomodoroSec((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [pomodoroRunning, pomodoroMode, vault]);
+  }, [pomodoroRunning]);
+
+  // Handle Pomodoro completion outside state updater (safe in StrictMode & native Android)
+  useEffect(() => {
+    if (!pomodoroRunning || pomodoroSec > 0) return;
+    setPomodoroRunning(false);
+    setPomodoroSec(POMODORO_DURATIONS[pomodoroMode]);
+    if (pomodoroMode === 'focus') {
+      const currentVault = vaultRef.current;
+      const activeFm = currentVault.activeFile
+        ? currentVault.vaultIndex.byFileId[currentVault.activeFile.id]?.frontmatter
+        : undefined;
+      currentVault.logPomodoroSession(
+        25,
+        typeof activeFm?.course === 'string' ? activeFm.course : 'Study',
+        currentVault.activeFile?.name || 'Focus Session'
+      );
+      void showSafeNotification(
+        'FolioMD Focus Complete',
+        'Great 25m focus session! Take a quick walk break.'
+      );
+    }
+  }, [pomodoroRunning, pomodoroSec, pomodoroMode]);
 
   const handlePomodoroMode = (m: 'focus' | 'short' | 'long') => {
     setPomodoroRunning(false);
@@ -255,8 +380,14 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="h-dvh relative flex flex-col bg-white dark:bg-[#0B0D10] text-[#0F172A] dark:text-[#F1F5F9] overflow-hidden">
+        {/* Android Edge-to-Edge Status Bar Scrim (keeps system clock/icons crisp over scrolled text) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed top-0 inset-x-0 z-50 safe-top-bar-scrim bg-white/85 dark:bg-[#0B0D10]/85 backdrop-blur-md"
+        />
+
         {/* True Floating Frosted-Glass Capsule Primary Header (Matches Mobile Floating Dock) */}
-        <header className="fixed top-3 inset-x-3 sm:inset-x-5 z-40 mx-auto max-w-[1440px] h-12 px-2 sm:px-3 rounded-full floating-capsule flex items-center justify-between gap-3 sm:gap-6">
+        <header className="fixed safe-top-header inset-x-3 sm:inset-x-5 z-40 mx-auto max-w-[1440px] h-12 px-2 sm:px-3 rounded-full floating-capsule flex items-center justify-between gap-3 sm:gap-6">
           {/* Zone 1: Brand Wordmark + Desktop Sidebar Toggle */}
           <div className="flex items-center gap-1.5 pl-1 shrink-0">
             <motion.button
@@ -471,7 +602,10 @@ export default function App() {
                   setStudySubTab('templates');
                   setSection('study');
                 }}
-                onOpenDatabases={() => setSection('database')}
+                onOpenDatabases={(dbId) => {
+                  if (dbId) setSelectedDatabaseId(dbId);
+                  setSection('database');
+                }}
               />
             </aside>
           )}
@@ -526,13 +660,17 @@ export default function App() {
                       setStudySubTab('templates');
                       setSection('study');
                     }}
-                    onOpenDatabases={() => setSection('database')}
+                    onOpenDatabases={(dbId) => {
+                      if (dbId) setSelectedDatabaseId(dbId);
+                      setSection('database');
+                    }}
                   />
                 )}
 
                 {section === 'database' && (
                   <NotionDatabaseView
                     databases={vault.databases}
+                    initialDatabaseId={selectedDatabaseId}
                     files={vault.files}
                     theme={vault.theme}
                     onCreateDatabase={vault.createDatabase}
@@ -556,6 +694,31 @@ export default function App() {
                       setSection('editor');
                     }}
                   />
+                )}
+
+                {section === 'editor' && (!vault.activeFile || !activeAnalytics) && (
+                  <div className="h-full flex items-center justify-center p-6 safe-pt-content safe-pb-content">
+                    <div className="max-w-sm w-full rounded-3xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] p-6 text-center space-y-4">
+                      <FileText className="w-10 h-10 mx-auto text-[#1D4ED8] dark:text-[#3B82F6]" />
+                      <div>
+                        <h2 className="text-base font-bold">No Active Note</h2>
+                        <p className="text-xs text-[#64748B] mt-1">
+                          Create a fresh Markdown note or restore notes from your Vault Explorer.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          vault.createFile('Untitled Note.md', null);
+                          setEditorMode(window.innerWidth >= 1024 ? 'split' : 'edit');
+                        }}
+                        className="w-full h-11 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                      >
+                        <FilePlus className="w-4 h-4" />
+                        <span>Create New Note</span>
+                      </button>
+                    </div>
+                  </div>
                 )}
 
                 {section === 'editor' && vault.activeFile && activeAnalytics && (
@@ -773,7 +936,7 @@ export default function App() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 10, scale: 0.94 }}
                 transition={{ type: 'spring', stiffness: 440, damping: 30 }}
-                className="lg:hidden fixed bottom-[5.4rem] inset-x-0 mx-auto z-40 w-[min(calc(100vw-2rem),280px)] rounded-2xl floating-capsule p-1.5 space-y-1 origin-bottom"
+                className="lg:hidden fixed safe-bottom-fab inset-x-0 mx-auto z-40 w-[min(calc(100vw-2rem),280px)] rounded-2xl floating-capsule p-1.5 space-y-1 origin-bottom"
               >
                 <button
                   type="button"
@@ -847,13 +1010,13 @@ export default function App() {
           aria-label="Mobile Navigation"
           initial={false}
           animate={{
-            y: dockVisible || mobileFabOpen ? 0 : 108,
-            opacity: dockVisible || mobileFabOpen ? 1 : 0,
-            scale: dockVisible || mobileFabOpen ? 1 : 0.94,
+            y: !keyboardOpen && (dockVisible || mobileFabOpen) ? 0 : 120,
+            opacity: !keyboardOpen && (dockVisible || mobileFabOpen) ? 1 : 0,
+            scale: !keyboardOpen && (dockVisible || mobileFabOpen) ? 1 : 0.94,
           }}
           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-          className={`lg:hidden fixed bottom-3 inset-x-0 mx-auto z-40 w-[min(calc(100%-1.5rem),396px)] h-[60px] ${
-            dockVisible || mobileFabOpen ? 'pointer-events-auto' : 'pointer-events-none'
+          className={`lg:hidden fixed safe-bottom-dock inset-x-0 mx-auto z-40 w-[min(calc(100%-1.5rem),396px)] h-[60px] ${
+            !keyboardOpen && (dockVisible || mobileFabOpen) ? 'pointer-events-auto' : 'pointer-events-none'
           }`}
         >
           {/* Frosted Glass Dock Body with Smooth Rounded-Shoulder Concave Cutout at Center */}
@@ -1081,7 +1244,7 @@ export default function App() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -10, scale: 0.94 }}
               transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-              className="fixed top-[3.75rem] left-1/2 -translate-x-1/2 z-50 max-w-[min(calc(100%-2rem),460px)] px-4 h-10 inline-flex items-center justify-center rounded-full border border-[#CBD5E1] dark:border-[#333B48] bg-[#0F172A] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] text-xs font-semibold shadow-xl truncate"
+              className="fixed safe-top-toast left-1/2 -translate-x-1/2 z-50 max-w-[min(calc(100%-2rem),460px)] px-4 h-10 inline-flex items-center justify-center rounded-full border border-[#CBD5E1] dark:border-[#333B48] bg-[#0F172A] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] text-xs font-semibold shadow-xl truncate"
             >
               {vault.toast}
             </motion.div>

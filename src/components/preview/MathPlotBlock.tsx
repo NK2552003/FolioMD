@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { compileSafeMathExpression } from '../../utils/safeMathParser';
 
 interface MathPlotBlockProps {
   code: string;
@@ -17,37 +18,71 @@ function parseKeyValues(code: string): Record<string, string> {
   return map;
 }
 
-function compileSafeMathFn(expr: string): ((x: number) => number) | null {
-  if (!expr) return null;
-  // Restrict to safe mathematical tokens
-  const sanitized = expr
-    .replace(/\^/g, '**')
-    .replace(/\bsin\b/g, 'Math.sin')
-    .replace(/\bcos\b/g, 'Math.cos')
-    .replace(/\btan\b/g, 'Math.tan')
-    .replace(/\bexp\b/g, 'Math.exp')
-    .replace(/\blog\b/g, 'Math.log')
-    .replace(/\bsqrt\b/g, 'Math.sqrt')
-    .replace(/\babs\b/g, 'Math.abs')
-    .replace(/\bPI\b/g, 'Math.PI')
-    .replace(/Math\.Math\./g, 'Math.');
-
-  if (/[;{}[\]`]|window|document|global|fetch|eval|Function|constructor/i.test(sanitized)) {
-    return null;
-  }
-  try {
-    const fn = new Function('x', `"use strict"; return Number(${sanitized});`) as (x: number) => number;
-    // Smoke test
-    fn(0);
-    return fn;
-  } catch {
-    return null;
-  }
-}
-
 export const MathPlotBlock: React.FC<MathPlotBlockProps> = ({ code, mode }) => {
   const cfg = useMemo(() => parseKeyValues(code), [code]);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+  // Mathematical function plotter geometry & memoized samples (always called unconditionally to obey Rules of Hooks)
+  const plotTitle = cfg.title || 'Function Plot';
+  const xmin = parseFloat(cfg.xmin ?? '-6');
+  const xmax = parseFloat(cfg.xmax ?? '6');
+  const ymin = parseFloat(cfg.ymin ?? '-2');
+  const ymax = parseFloat(cfg.ymax ?? '2');
+  const fn1Expr = cfg.fn || 'sin(x)';
+  const fn2Expr = cfg.fn2 || '';
+
+  const samples = 220;
+  const plotWidth = 560;
+  const plotHeight = 230;
+  const plotPadL = 42;
+  const plotPadR = 16;
+  const plotPadT = 18;
+  const plotPadB = 30;
+  const innerPlotW = plotWidth - plotPadL - plotPadR;
+  const innerPlotH = plotHeight - plotPadT - plotPadB;
+
+  const toX = (x: number) => plotPadL + ((x - xmin) / (xmax - xmin || 1)) * innerPlotW;
+  const toY = (y: number) => plotPadT + innerPlotH - ((y - ymin) / (ymax - ymin || 1)) * innerPlotH;
+
+  const { pts1, pts2, path1, path2 } = useMemo(() => {
+    if (mode === 'chart') {
+      return { pts1: [] as Array<{ x: number; y: number }>, pts2: [] as Array<{ x: number; y: number }>, path1: '', path2: '' };
+    }
+    const f1 = compileSafeMathExpression(fn1Expr);
+    const f2 = compileSafeMathExpression(fn2Expr);
+    const p1: Array<{ x: number; y: number }> = [];
+    const p2: Array<{ x: number; y: number }> = [];
+
+    for (let i = 0; i <= samples; i++) {
+      const x = xmin + (i / samples) * (xmax - xmin);
+      if (f1) {
+        const y = f1(x);
+        if (Number.isFinite(y)) p1.push({ x, y });
+      }
+      if (f2) {
+        const y2 = f2(x);
+        if (Number.isFinite(y2)) p2.push({ x, y: y2 });
+      }
+    }
+
+    const buildPath = (pts: Array<{ x: number; y: number }>) => {
+      let d = '';
+      let penDown = false;
+      for (const pt of pts) {
+        if (pt.y < ymin - (ymax - ymin) || pt.y > ymax + (ymax - ymin)) {
+          penDown = false;
+          continue;
+        }
+        const sx = toX(pt.x).toFixed(1);
+        const sy = Math.max(plotPadT, Math.min(plotPadT + innerPlotH, toY(pt.y))).toFixed(1);
+        d += penDown ? ` L ${sx} ${sy}` : ` M ${sx} ${sy}`;
+        penDown = true;
+      }
+      return d;
+    };
+
+    return { pts1: p1, pts2: p2, path1: buildPath(p1), path2: buildPath(p2) };
+  }, [mode, fn1Expr, fn2Expr, xmin, xmax, ymin, ymax]);
 
   if (mode === 'chart') {
     const title = cfg.title || 'Data Chart';
@@ -197,67 +232,24 @@ export const MathPlotBlock: React.FC<MathPlotBlockProps> = ({ code, mode }) => {
   }
 
   // Mathematical function plotter
-  const title = cfg.title || 'Function Plot';
-  const xmin = parseFloat(cfg.xmin ?? '-6');
-  const xmax = parseFloat(cfg.xmax ?? '6');
-  const ymin = parseFloat(cfg.ymin ?? '-2');
-  const ymax = parseFloat(cfg.ymax ?? '2');
-  const fn1Expr = cfg.fn || 'Math.sin(x)';
-  const fn2Expr = cfg.fn2 || '';
-
-  const samples = 220;
-  const width = 560;
-  const height = 230;
-  const padL = 42;
-  const padR = 16;
-  const padT = 18;
-  const padB = 30;
-  const plotW = width - padL - padR;
-  const plotH = height - padT - padB;
-
-  const toX = (x: number) => padL + ((x - xmin) / (xmax - xmin || 1)) * plotW;
-  const toY = (y: number) => padT + plotH - ((y - ymin) / (ymax - ymin || 1)) * plotH;
-
-  const { pts1, pts2, path1, path2 } = useMemo(() => {
-    const f1 = compileSafeMathFn(fn1Expr);
-    const f2 = compileSafeMathFn(fn2Expr);
-    const p1: Array<{ x: number; y: number }> = [];
-    const p2: Array<{ x: number; y: number }> = [];
-
-    for (let i = 0; i <= samples; i++) {
-      const x = xmin + (i / samples) * (xmax - xmin);
-      if (f1) {
-        const y = f1(x);
-        if (Number.isFinite(y)) p1.push({ x, y });
-      }
-      if (f2) {
-        const y2 = f2(x);
-        if (Number.isFinite(y2)) p2.push({ x, y: y2 });
-      }
-    }
-
-    const buildPath = (pts: Array<{ x: number; y: number }>) => {
-      let d = '';
-      let penDown = false;
-      for (const pt of pts) {
-        if (pt.y < ymin - (ymax - ymin) || pt.y > ymax + (ymax - ymin)) {
-          penDown = false;
-          continue;
-        }
-        const sx = toX(pt.x).toFixed(1);
-        const sy = Math.max(padT, Math.min(padT + plotH, toY(pt.y))).toFixed(1);
-        d += penDown ? ` L ${sx} ${sy}` : ` M ${sx} ${sy}`;
-        penDown = true;
-      }
-      return d;
-    };
-
-    return { pts1: p1, pts2: p2, path1: buildPath(p1), path2: buildPath(p2) };
-  }, [fn1Expr, fn2Expr, xmin, xmax, ymin, ymax]);
+  const title = plotTitle;
+  const width = plotWidth;
+  const height = plotHeight;
+  const padL = plotPadL;
+  const padR = plotPadR;
+  const padT = plotPadT;
+  const plotW = innerPlotW;
+  const plotH = innerPlotH;
 
   const activePoint = hoverIdx !== null && pts1[hoverIdx] ? pts1[hoverIdx] : null;
   const zeroX = xmin <= 0 && xmax >= 0 ? toX(0) : null;
   const zeroY = ymin <= 0 && ymax >= 0 ? toY(0) : null;
+
+  const updatePointerHover = (clientX: number, rect: DOMRect) => {
+    const relX = ((clientX - rect.left) / rect.width) * width;
+    const t = Math.max(0, Math.min(1, (relX - padL) / plotW));
+    setHoverIdx(Math.round(t * Math.max(0, pts1.length - 1)));
+  };
 
   return (
     <div className="my-5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] overflow-hidden">
@@ -271,14 +263,11 @@ export const MathPlotBlock: React.FC<MathPlotBlockProps> = ({ code, mode }) => {
       <div className="p-3 overflow-x-auto">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="w-full max-w-[600px] mx-auto block"
-          onMouseMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const relX = ((e.clientX - rect.left) / rect.width) * width;
-            const t = Math.max(0, Math.min(1, (relX - padL) / plotW));
-            setHoverIdx(Math.round(t * (pts1.length - 1)));
-          }}
-          onMouseLeave={() => setHoverIdx(null)}
+          className="w-full max-w-[600px] mx-auto block touch-pan-y"
+          onPointerDown={(e) => updatePointerHover(e.clientX, e.currentTarget.getBoundingClientRect())}
+          onPointerMove={(e) => updatePointerHover(e.clientX, e.currentTarget.getBoundingClientRect())}
+          onPointerLeave={() => setHoverIdx(null)}
+          onPointerCancel={() => setHoverIdx(null)}
         >
           {/* Grid lines */}
           {[0, 0.25, 0.5, 0.75, 1].map((t) => {

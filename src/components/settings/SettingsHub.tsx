@@ -4,7 +4,7 @@ import {
   Bell,
   Check,
   Copy,
-  Download,
+  ExternalLink,
   FileCode2,
   Footprints,
   HardDrive,
@@ -20,6 +20,18 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
+import {
+  checkAppPermissions,
+  copyTextSafely,
+  getAppVersion,
+  getRepoUrl,
+  openNativeAppSettings,
+  openSafeExternalUrl,
+  requestMotionPermission,
+  requestNotificationPermission,
+  requestPersistentStorage,
+  type NativePermState,
+} from '../../utils/nativeBridge';
 import { MacToggleRow } from '../ui/FormControls';
 import { HangingRopes } from '../ui/HangingRopes';
 import type {
@@ -49,7 +61,7 @@ interface SettingsHubProps {
 type SettingsTab = 'appearance' | 'permissions' | 'backup' | 'help' | 'policies';
 
 const CAPACITOR_APK_CMD =
-  'npm install && npm run build && npm install @capacitor/core @capacitor/cli @capacitor/android && npx cap add android && npx cap sync android && cd android && ./gradlew assembleDebug';
+  'npm install && npm run build && npm install @capacitor/core @capacitor/cli @capacitor/android && npx cap add android && npm run android:configure && npx cap sync android && cd android && ./gradlew assembleDebug';
 
 export const SettingsHub: React.FC<SettingsHubProps> = ({
   settings,
@@ -65,86 +77,118 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
   onReplayOnboarding,
   onShowToast,
 }) => {
-  const { isInstallable, isInstalled, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isNative, install } = usePWAInstall();
+  const appVersion = getAppVersion();
+  const repoUrl = getRepoUrl();
   const [tab, setTab] = useState<SettingsTab>('appearance');
-  const [notifStatus, setNotifStatus] = useState<string>('Checking');
-  const [storageStatus, setStorageStatus] = useState<string>('Checking');
-  const [motionStatus, setMotionStatus] = useState<string>('Available');
+  const [notifStatus, setNotifStatus] = useState<NativePermState>('prompt');
+  const [storageStatus, setStorageStatus] = useState<NativePermState>('prompt');
+  const [motionStatus, setMotionStatus] = useState<NativePermState>('prompt');
+  const [fileHandlerRegistered, setFileHandlerRegistered] = useState<boolean>(isNative);
   const [supportSubject, setSupportSubject] = useState('');
   const [supportBody, setSupportBody] = useState('');
   const [copiedTicket, setCopiedTicket] = useState(false);
   const [copiedApkCmd, setCopiedApkCmd] = useState(false);
 
   const handleCopyApkCmd = async () => {
-    try {
-      await navigator.clipboard.writeText(CAPACITOR_APK_CMD);
+    const ok = await copyTextSafely(CAPACITOR_APK_CMD);
+    if (ok) {
       setCopiedApkCmd(true);
       onShowToast('Capacitor Android APK build command copied');
       window.setTimeout(() => setCopiedApkCmd(false), 2000);
-    } catch {
-      onShowToast('Copy failed — see ANDROID_APK_BUILD.md inside the Project ZIP');
+    } else {
+      onShowToast('Copy failed — see CONTRIBUTING.md for APK build steps');
     }
   };
 
   useEffect(() => {
-    setNotifStatus('Notification' in window ? Notification.permission : 'unsupported');
-    if (navigator.storage?.persisted) {
-      navigator.storage.persisted().then((ok) => setStorageStatus(ok ? 'granted' : 'prompt'));
-    } else {
-      setStorageStatus('unsupported');
-    }
-    setMotionStatus('DeviceMotionEvent' in window ? 'supported' : 'unsupported');
+    const refresh = () => {
+      void checkAppPermissions().then((snap) => {
+        setNotifStatus(snap.notifications);
+        setStorageStatus(snap.storage);
+        setMotionStatus(snap.motion);
+        setFileHandlerRegistered(snap.fileHandler === 'registered');
+      });
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, []);
 
   const requestNotif = async () => {
-    if (!('Notification' in window)) return;
-    const r = await Notification.requestPermission();
+    if (notifStatus === 'denied' && isNative) {
+      await openNativeAppSettings();
+      return;
+    }
+    const r = await requestNotificationPermission();
     setNotifStatus(r);
-    onShowToast(`Notifications: ${r}`);
+    onShowToast(
+      r === 'granted'
+        ? 'Notifications enabled'
+        : r === 'denied'
+        ? 'Notifications denied — enable in App Settings'
+        : 'Notifications unavailable on this browser'
+    );
   };
 
   const requestPersist = async () => {
-    if (!navigator.storage?.persist) return;
-    const ok = await navigator.storage.persist();
-    setStorageStatus(ok ? 'granted' : 'prompt');
-    onShowToast(ok ? 'Persistent local storage granted' : 'Browser kept default storage');
+    const r = await requestPersistentStorage();
+    setStorageStatus(r);
+    onShowToast(
+      r === 'granted'
+        ? 'Persistent local storage active'
+        : r === 'unsupported'
+        ? 'Storage persistence API unavailable here'
+        : 'Browser kept default storage'
+    );
   };
 
   const requestMotion = async () => {
-    const DME = DeviceMotionEvent as unknown as {
-      requestPermission?: () => Promise<'granted' | 'denied'>;
-    };
-    if (typeof DME?.requestPermission === 'function') {
-      const r = await DME.requestPermission();
-      setMotionStatus(r);
-      onShowToast(`Motion sensor: ${r}`);
-    } else {
-      setMotionStatus('granted');
-      onShowToast('Motion sensor ready for Pedometer');
+    if (motionStatus === 'denied' && isNative) {
+      await openNativeAppSettings();
+      return;
     }
+    const r = await requestMotionPermission();
+    setMotionStatus(r);
+    onShowToast(
+      r === 'granted'
+        ? 'Motion sensor enabled for Pedometer'
+        : r === 'denied'
+        ? 'Activity permission denied — enable in App Settings'
+        : 'Motion sensor unavailable on this device'
+    );
   };
 
   const handleCopySupportTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     const ticket = [
-      `FolioMD Support Ticket (v1.3.0)`,
+      `FolioMD Support Ticket (${appVersion})`,
       `Subject: ${supportSubject || 'General Inquiry'}`,
       `Vault Notes: ${fileCount} | Saved Versions: ${versionCount}`,
       `Theme: ${settings.themePreference} | Font: ${settings.fontPreference} | Padding: ${settings.paddingDensity}`,
+      `Runtime: ${isNative ? 'Native Android APK' : 'Web / PWA'}`,
       `Platform: ${navigator.userAgent}`,
       `---`,
       supportBody || '(No message provided)',
     ].join('\n');
-    await navigator.clipboard.writeText(ticket);
-    setCopiedTicket(true);
-    onShowToast('Diagnostic support ticket copied to clipboard');
-    setTimeout(() => setCopiedTicket(false), 2000);
+    const ok = await copyTextSafely(ticket);
+    if (ok) {
+      setCopiedTicket(true);
+      onShowToast('Diagnostic support ticket copied to clipboard');
+      setTimeout(() => setCopiedTicket(false), 2000);
+    } else {
+      onShowToast('Unable to access clipboard');
+    }
   };
 
   return (
     <div className="relative h-full bg-white dark:bg-[#0B0D10] overflow-hidden">
       {/* Mobile: Stacked Toast-Deck Header | Desktop (sm+): Suspended Bulletin Sub-Header */}
-      <div className="pointer-events-none absolute top-[3.35rem] sm:top-[3.75rem] inset-x-5 sm:inset-x-9 z-30 flex justify-center">
+      <div className="pointer-events-none absolute safe-top-sub inset-x-5 sm:inset-x-9 z-30 flex justify-center">
         <div className="inline-flex flex-col items-center max-w-full">
           <HangingRopes className="w-full" />
           <div className="pointer-events-auto max-w-full rounded-b-[22px] rounded-t-2xl sm:rounded-2xl floating-toast-layer-2 px-1.5 pt-2.5 pb-1.5 sm:py-1.5 overflow-x-auto no-scrollbar">
@@ -153,7 +197,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
                 [
                   { id: 'appearance', label: 'Appearance', icon: Sliders },
                   { id: 'permissions', label: 'Permissions', icon: Shield },
-                  { id: 'backup', label: 'Export & APK', icon: Archive },
+                  { id: 'backup', label: isNative ? 'Export & Backup' : 'Export & APK', icon: Archive },
                   { id: 'help', label: 'Help & Support', icon: HelpCircle },
                   { id: 'policies', label: 'Policies & Legal', icon: Scale },
                 ] as const
@@ -190,7 +234,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
 
       {/* Content Scrolls Smoothly Behind Floating Primary & Secondary Headers */}
       <div className="h-full overflow-y-auto">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-[7.75rem] sm:pt-[8.25rem] pb-32 lg:pb-12 space-y-6">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 safe-pt-content safe-pb-content space-y-6">
           {/* 1. APPEARANCE, SYSTEM FONT & PADDING */}
           {tab === 'appearance' && (
             <div className="space-y-6">
@@ -341,17 +385,28 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
               <div className="space-y-4 text-sm">
                 <div className="p-4 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <FileCode2 className="w-5 h-5 text-[#15803D] dark:text-[#22C55E] shrink-0" />
+                    <FileCode2
+                      className={`w-5 h-5 shrink-0 ${
+                        fileHandlerRegistered ? 'text-[#15803D] dark:text-[#22C55E]' : 'text-[#64748B]'
+                      }`}
+                    />
                     <div>
-                      <div className="font-semibold">System .md / .markdown File Handler</div>
+                      <div className="font-semibold">System .md / .markdown File &amp; Share Handler</div>
                       <div className="text-xs text-[#64748B]">
-                        Registered via PWA <code className="font-mono">file_handlers</code> &amp;{' '}
-                        <code className="font-mono">launchQueue</code>. Once installed on Android or desktop Chrome, tapping any .md file lists FolioMD in system suggestions.
+                        {isNative
+                          ? 'Registered natively via Android Open-With (.md/.txt) & Share-To intents.'
+                          : fileHandlerRegistered
+                          ? 'Registered via PWA file_handlers & launchQueue for tapping .md files.'
+                          : 'Available in the Android APK or installed Chrome/Edge PWA.'}
                       </div>
                     </div>
                   </div>
-                  <span className="text-xs font-mono text-[#15803D] dark:text-[#22C55E] shrink-0">
-                    Registered
+                  <span
+                    className={`text-xs font-mono shrink-0 ${
+                      fileHandlerRegistered ? 'text-[#15803D] dark:text-[#22C55E]' : 'text-[#64748B]'
+                    }`}
+                  >
+                    {fileHandlerRegistered ? 'Registered' : 'Web'}
                   </span>
                 </div>
 
@@ -361,16 +416,24 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
                     <div>
                       <div className="font-semibold">Persistent Offline Storage</div>
                       <div className="text-xs text-[#64748B]">
-                        Status: <span className="font-mono">{storageStatus}</span> · Prevents OS from clearing local notes
+                        Status: <span className="font-mono">{storageStatus}</span> ·{' '}
+                        {isNative
+                          ? 'Native Android app storage is persistent automatically'
+                          : 'Prevents OS from clearing local notes'}
                       </div>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={requestPersist}
-                    className="w-full sm:w-28 h-11 sm:h-10 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] text-xs font-semibold inline-flex items-center justify-center shrink-0 hover:border-[#1D4ED8] transition-colors"
+                    disabled={storageStatus === 'granted' || storageStatus === 'unsupported'}
+                    onClick={() => void requestPersist()}
+                    className={`w-full sm:w-28 h-11 sm:h-10 rounded-xl border text-xs font-semibold inline-flex items-center justify-center shrink-0 transition-colors ${
+                      storageStatus === 'granted'
+                        ? 'border-[#15803D]/40 bg-[#15803D]/10 text-[#15803D] dark:text-[#4ADE80]'
+                        : 'border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] hover:border-[#1D4ED8]'
+                    } disabled:opacity-75`}
                   >
-                    Request
+                    {storageStatus === 'granted' ? 'Granted' : storageStatus === 'unsupported' ? 'N/A' : 'Allow'}
                   </button>
                 </div>
 
@@ -378,7 +441,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
                   <div className="flex items-center gap-3">
                     <Bell className="w-5 h-5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
                     <div>
-                      <div className="font-semibold">Notifications (Pomodoro & Deadlines)</div>
+                      <div className="font-semibold">Notifications (Pomodoro &amp; Deadlines)</div>
                       <div className="text-xs text-[#64748B]">
                         Status: <span className="font-mono">{notifStatus}</span>
                       </div>
@@ -386,10 +449,25 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={requestNotif}
-                    className="w-full sm:w-28 h-11 sm:h-10 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] text-xs font-semibold inline-flex items-center justify-center shrink-0 hover:border-[#1D4ED8] transition-colors"
+                    disabled={notifStatus === 'granted' || notifStatus === 'unsupported'}
+                    onClick={() => void requestNotif()}
+                    className={`w-full sm:w-28 h-11 sm:h-10 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1 shrink-0 transition-colors ${
+                      notifStatus === 'granted'
+                        ? 'border-[#15803D]/40 bg-[#15803D]/10 text-[#15803D] dark:text-[#4ADE80]'
+                        : notifStatus === 'denied' && isNative
+                        ? 'border-[#B45309]/50 bg-[#FFFBEB] dark:bg-[#291B07] text-[#B45309] dark:text-[#FBBF24]'
+                        : 'border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] hover:border-[#1D4ED8]'
+                    } disabled:opacity-75`}
                   >
-                    Allow
+                    {notifStatus === 'granted'
+                      ? 'Granted'
+                      : notifStatus === 'denied' && isNative
+                      ? 'App Settings'
+                      : notifStatus === 'denied'
+                      ? 'Blocked'
+                      : notifStatus === 'unsupported'
+                      ? 'N/A'
+                      : 'Allow'}
                   </button>
                 </div>
 
@@ -397,7 +475,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
                   <div className="flex items-center gap-3">
                     <Footprints className="w-5 h-5 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
                     <div>
-                      <div className="font-semibold">Device Motion / Accelerometer (Pedometer)</div>
+                      <div className="font-semibold">Device Motion / Activity Sensor (Pedometer)</div>
                       <div className="text-xs text-[#64748B]">
                         Status: <span className="font-mono">{motionStatus}</span>
                       </div>
@@ -405,12 +483,46 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={requestMotion}
-                    className="w-full sm:w-28 h-11 sm:h-10 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] text-xs font-semibold inline-flex items-center justify-center shrink-0 hover:border-[#1D4ED8] transition-colors"
+                    disabled={motionStatus === 'granted' || motionStatus === 'unsupported'}
+                    onClick={() => void requestMotion()}
+                    className={`w-full sm:w-28 h-11 sm:h-10 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1 shrink-0 transition-colors ${
+                      motionStatus === 'granted'
+                        ? 'border-[#15803D]/40 bg-[#15803D]/10 text-[#15803D] dark:text-[#4ADE80]'
+                        : motionStatus === 'denied' && isNative
+                        ? 'border-[#B45309]/50 bg-[#FFFBEB] dark:bg-[#291B07] text-[#B45309] dark:text-[#FBBF24]'
+                        : 'border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] hover:border-[#1D4ED8]'
+                    } disabled:opacity-75`}
                   >
-                    Enable
+                    {motionStatus === 'granted'
+                      ? 'Enabled'
+                      : motionStatus === 'denied' && isNative
+                      ? 'App Settings'
+                      : motionStatus === 'denied'
+                      ? 'Blocked'
+                      : motionStatus === 'unsupported'
+                      ? 'N/A'
+                      : 'Enable'}
                   </button>
                 </div>
+
+                {isNative && (
+                  <div className="p-4 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="font-semibold">Android System App Settings</div>
+                      <div className="text-xs text-[#64748B]">
+                        Manage all OS permissions, battery optimization, and default file links directly in Android Settings.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void openNativeAppSettings()}
+                      className="w-full sm:w-auto px-4 h-11 sm:h-10 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 hover:border-[#1D4ED8] transition-colors"
+                    >
+                      <span>Open Android Settings</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -451,62 +563,85 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
               </div>
 
               {/* Android APK Packaging & Native Install */}
-              <div className="p-5 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-mono text-[#1D4ED8] dark:text-[#3B82F6] flex items-center gap-1.5">
-                      <Smartphone className="w-3.5 h-3.5" />
-                      <span>ANDROID APK &amp; NATIVE INSTALL</span>
+              {!isNative ? (
+                <div className="p-5 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-mono text-[#1D4ED8] dark:text-[#3B82F6] flex items-center gap-1.5">
+                        <Smartphone className="w-3.5 h-3.5" />
+                        <span>ANDROID APK &amp; NATIVE INSTALL</span>
+                      </div>
+                      <h2 className="text-base font-bold mt-1">Android App Package (Capacitor + CI APK)</h2>
+                      <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1 leading-relaxed max-w-2xl">
+                        Download the latest signed/debug Android APK directly from GitHub Releases or build locally with Capacitor.
+                      </p>
                     </div>
-                    <h2 className="text-base font-bold mt-1">Android App Package (Capacitor + CI APK)</h2>
-                    <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1 leading-relaxed max-w-2xl">
-                      The downloadable Project ZIP ships pre-configured with <code className="font-mono">capacitor.config.ts</code>, <code className="font-mono">ANDROID_APK_BUILD.md</code>, and an automated GitHub Actions workflow (<code className="font-mono">.github/workflows/build-android-apk.yml</code>) that compiles a ready-to-install <strong>FolioMD-Android.apk</strong> in the cloud without requiring local Android Studio.
-                    </p>
+                    {isInstallable ? (
+                      <button
+                        type="button"
+                        onClick={() => void install()}
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-[#15803D] text-white text-xs font-semibold shrink-0"
+                      >
+                        <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                        <span>Install Web App Now</span>
+                      </button>
+                    ) : isInstalled ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-[#15803D]/12 text-[#15803D] dark:text-[#4ADE80] text-xs font-semibold shrink-0 self-start">
+                        <Check className="w-3.5 h-3.5" />
+                        Installed on Device
+                      </span>
+                    ) : null}
                   </div>
-                  {isInstallable ? (
+
+                  <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#232832] bg-white dark:bg-[#0B0D10] font-mono text-[11px] text-[#334155] dark:text-[#CBD5E1] overflow-x-auto no-scrollbar whitespace-nowrap">
+                    {CAPACITOR_APK_CMD}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 w-full">
                     <button
                       type="button"
-                      onClick={() => void install()}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-[#15803D] text-white text-xs font-semibold shrink-0"
+                      onClick={() => void openSafeExternalUrl(`${repoUrl}/releases/latest`)}
+                      className="w-full inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:bg-[#1E40AF] transition-colors min-w-0"
                     >
-                      <Smartphone className="w-3.5 h-3.5 shrink-0" />
-                      <span>Install Android App Now</span>
+                      <ExternalLink className="w-4 h-4 shrink-0" />
+                      <span className="truncate">Latest GitHub APK</span>
                     </button>
-                  ) : isInstalled ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full bg-[#15803D]/12 text-[#15803D] dark:text-[#4ADE80] text-xs font-semibold shrink-0 self-start">
-                      <Check className="w-3.5 h-3.5" />
-                      Installed on Device
-                    </span>
-                  ) : null}
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyApkCmd()}
+                      className="w-full inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] text-xs font-semibold hover:border-[#1D4ED8] transition-colors min-w-0"
+                    >
+                      {copiedApkCmd ? (
+                        <Check className="w-4 h-4 text-[#15803D] shrink-0" />
+                      ) : (
+                        <Copy className="w-4 h-4 shrink-0" />
+                      )}
+                      <span className="truncate">{copiedApkCmd ? 'Command Copied' : 'Copy Build Command'}</span>
+                    </button>
+                  </div>
                 </div>
-
-                <div className="p-3 rounded-xl border border-[#E2E8F0] dark:border-[#232832] bg-white dark:bg-[#0B0D10] font-mono text-[11px] text-[#334155] dark:text-[#CBD5E1] overflow-x-auto no-scrollbar whitespace-nowrap">
-                  {CAPACITOR_APK_CMD}
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5 w-full">
-                  <a
-                    href="/FolioMD-Complete-Project.zip"
-                    download="FolioMD-Complete-Project.zip"
-                    className="w-full inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:bg-[#1E40AF] transition-colors min-w-0"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span className="truncate">Download Project ZIP</span>
-                  </a>
+              ) : (
+                <div className="p-5 rounded-2xl border border-[#15803D]/35 bg-[#F8F9FA] dark:bg-[#13161B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-mono text-[#15803D] dark:text-[#4ADE80] flex items-center gap-1.5">
+                      <Smartphone className="w-3.5 h-3.5" />
+                      <span>NATIVE ANDROID APP · {appVersion}</span>
+                    </div>
+                    <h2 className="text-base font-bold mt-1">Running Native FolioMD Android App</h2>
+                    <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
+                      Exports save directly to <code className="font-mono">Downloads/FolioMD/</code> and PDF uses Android’s native Print Manager.
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => void handleCopyApkCmd()}
-                    className="w-full inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] text-xs font-semibold hover:border-[#1D4ED8] transition-colors min-w-0"
+                    onClick={() => void openSafeExternalUrl(`${repoUrl}/releases/latest`)}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] text-xs font-semibold hover:border-[#1D4ED8] shrink-0"
                   >
-                    {copiedApkCmd ? (
-                      <Check className="w-4 h-4 text-[#15803D] shrink-0" />
-                    ) : (
-                      <Copy className="w-4 h-4 shrink-0" />
-                    )}
-                    <span className="truncate">{copiedApkCmd ? 'Command Copied' : 'Copy APK Command'}</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    <span>Check Releases</span>
                   </button>
                 </div>
-              </div>
+              )}
 
               {/* Vault Backup ZIP */}
               <div className="p-5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -637,11 +772,11 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
                     Privacy Policy, Terms &amp; Licenses
                   </h1>
                   <p className="text-xs text-[#64748B] mt-1">
-                    Production Build v1.4.0 · Offline-First Local &amp; Android APK Architecture
+                    Build {appVersion} · Offline-First Local &amp; Android APK Architecture
                   </p>
                 </div>
                 <span className="font-mono text-[#1D4ED8] dark:text-[#3B82F6] font-semibold">
-                  v1.4.0
+                  {appVersion}
                 </span>
               </div>
 

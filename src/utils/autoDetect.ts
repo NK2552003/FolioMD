@@ -58,7 +58,10 @@ export function stripExtension(fileName: string): string {
 }
 
 export function getExtension(fileName: string): string {
-  const parts = fileName.toLowerCase().split('.');
+  const lower = fileName.toLowerCase();
+  const base = lower.split('/').pop() || lower;
+  if (base === 'dockerfile' || base === 'makefile') return base;
+  const parts = base.split('.');
   return parts.length > 1 ? parts[parts.length - 1] : 'md';
 }
 
@@ -170,6 +173,7 @@ export function analyzeFile(file: VaultFile): FileAnalytics {
   const flashcards: FlashcardItem[] = [];
 
   let inFence = false;
+  let inBlockMath = false;
   let fenceLang = '';
   let fenceBuffer: string[] = [];
   let mathCount = 0;
@@ -231,10 +235,11 @@ export function analyzeFile(file: VaultFile): FileAnalytics {
     // Headings
     const hMatch = line.match(/^(#{1,6})\s+(.+?)\s*#*$/);
     if (hMatch) {
+      const cleanHeadingText = hMatch[2].replace(/[*_`[\]]/g, '').trim();
       headings.push({
-        id: `${slugifyHeading(hMatch[2])}-${i}`,
+        id: `${slugifyHeading(cleanHeadingText)}-${i}`,
         level: hMatch[1].length,
-        text: hMatch[2].replace(/[*_`[\]]/g, '').trim(),
+        text: cleanHeadingText,
         line: i,
       });
     }
@@ -311,9 +316,14 @@ export function analyzeFile(file: VaultFile): FileAnalytics {
       }
     }
 
-    // Math occurrences
-    if (line.includes('$$')) mathCount++;
-    else {
+    // Math occurrences (avoid double-counting opening/closing $$ lines)
+    const trimmedMath = line.trim();
+    if (trimmedMath.startsWith('$$') && trimmedMath.endsWith('$$') && trimmedMath.length > 4) {
+      mathCount++;
+    } else if (trimmedMath === '$$') {
+      inBlockMath = !inBlockMath;
+      if (inBlockMath) mathCount++;
+    } else if (!inBlockMath) {
       const inlineMath = line.match(/\$[^$\n]+\$/g);
       if (inlineMath) mathCount += inlineMath.length;
     }

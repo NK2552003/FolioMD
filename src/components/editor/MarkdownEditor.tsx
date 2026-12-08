@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { registerBackHandler } from '../../utils/nativeBridge';
 import {
   AtSign,
   Bell,
@@ -468,31 +469,39 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   };
 
   const handleAttachAndInsertImages = async (files: FileList | File[]) => {
-    const assets = await onAttachImages(files);
-    if (assets.length === 0) return;
-    const snippet =
-      '\n' +
-      assets
-        .map((a) => `![${stripExtension(a.name)}](foliomd-media://${a.id})`)
-        .join('\n\n') +
-      '\n';
-    insertAtCursor(snippet);
+    try {
+      const assets = await onAttachImages(files);
+      if (assets.length === 0) return;
+      const snippet =
+        '\n' +
+        assets
+          .map((a) => `![${stripExtension(a.name)}](foliomd-media://${a.id})`)
+          .join('\n\n') +
+        '\n';
+      insertAtCursor(snippet);
+    } catch {
+      // ignore unreadable media
+    }
   };
 
   const handleAttachAndInsertRichMedia = async (files: FileList | File[]) => {
-    const arr = Array.from(files);
-    for (const f of arr) {
-      const asset = await onAttachRichMedia(f);
-      if (!asset) continue;
-      const mime = asset.mimeType.toLowerCase();
-      const kind = mime.includes('pdf')
-        ? 'pdf'
-        : mime.startsWith('audio/')
-          ? 'audio'
-          : mime.startsWith('video/')
-            ? 'video'
-            : 'web';
-      insertAtCursor(`\n:::embed[${kind}](foliomd-media://${asset.id})\n`);
+    try {
+      const arr = Array.from(files);
+      for (const f of arr) {
+        const asset = await onAttachRichMedia(f);
+        if (!asset) continue;
+        const mime = asset.mimeType.toLowerCase();
+        const kind = mime.includes('pdf')
+          ? 'pdf'
+          : mime.startsWith('audio/')
+            ? 'audio'
+            : mime.startsWith('video/')
+              ? 'video'
+              : 'web';
+        insertAtCursor(`\n:::embed[${kind}](foliomd-media://${asset.id})\n`);
+      }
+    } catch {
+      // ignore unreadable media
     }
   };
 
@@ -523,10 +532,29 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   const backlinks = vaultIndex.backlinks[file.id] || [];
   const unlinked = vaultIndex.unlinkedMentions[file.id] || [];
 
+  useEffect(() => {
+    if (!showInspector && !multiLinkOpen && !showReaderMenu) return;
+    return registerBackHandler(() => {
+      if (multiLinkOpen) {
+        setMultiLinkOpen(false);
+        return true;
+      }
+      if (showReaderMenu) {
+        setShowReaderMenu(false);
+        return true;
+      }
+      if (showInspector) {
+        setShowInspector(false);
+        return true;
+      }
+      return false;
+    });
+  }, [showInspector, multiLinkOpen, showReaderMenu]);
+
   return (
     <div className="relative h-full flex flex-col bg-white dark:bg-[#0B0D10] overflow-hidden">
       {/* Mobile: Stacked Toast-Deck Header | Desktop (sm+): Bulletin-Board Suspended Header with Ropes */}
-      <div className="pointer-events-none absolute top-[3.35rem] sm:top-[3.75rem] inset-x-5 sm:inset-x-9 z-30 flex flex-col items-center">
+      <div className="pointer-events-none absolute safe-top-sub inset-x-5 sm:inset-x-9 z-30 flex flex-col items-center">
         <HangingRopes className="w-full max-w-4xl" />
         {/* Layer 2: Secondary Header */}
         <motion.div
@@ -737,7 +765,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.97 }}
                 transition={{ duration: 0.14 }}
-                className="fixed sm:absolute right-3 sm:right-0 top-[7.5rem] sm:top-12 z-50 w-[min(calc(100vw-1.5rem),320px)] p-4 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-2xl space-y-3 text-xs"
+                className="fixed sm:absolute right-3 sm:right-0 safe-top-popover sm:top-12 z-50 w-[min(calc(100vw-1.5rem),320px)] p-4 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-2xl space-y-3 text-xs"
               >
               <div className="flex items-center justify-between font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
                 <span>Multiple Inline Links</span>
@@ -823,7 +851,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.97 }}
                 transition={{ duration: 0.14 }}
-                className="fixed sm:absolute right-3 sm:right-0 top-[7.5rem] sm:top-12 z-50 w-[min(calc(100vw-1.5rem),304px)] p-4 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-2xl space-y-3 text-xs"
+                className="fixed sm:absolute right-3 sm:right-0 safe-top-popover sm:top-12 z-50 w-[min(calc(100vw-1.5rem),304px)] p-4 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-2xl space-y-3 text-xs"
               >
               <div className="flex items-center justify-between font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
                 <span>Reading Preferences</span>
@@ -944,7 +972,15 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                 },
               },
               { icon: ListTree, label: 'In-Page Table of Contents', action: () => insertAtCursor('\n[[toc]]\n') },
-              { icon: ListChecks, label: 'Due Task Checkbox', action: () => insertAtCursor('\n- [ ] Task item @due(2026-12-15)\n') },
+              {
+                icon: ListChecks,
+                label: 'Due Task Checkbox',
+                action: () => {
+                  const d = new Date(Date.now() + 7 * 86400000);
+                  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                  insertAtCursor(`\n- [ ] Task item @due(${iso})\n`);
+                },
+              },
               { icon: ChevronRight, label: 'Notion Toggle Block', action: () => insertAtCursor('\n:::toggle Toggle Section Title\n- Hidden detail or study answer\n:::\n') },
               { icon: Columns3, label: 'Notion 2-Column Layout', action: () => insertAtCursor('\n:::columns\n### Column A\nNotes here\n|||\n### Column B\nExamples here\n:::\n') },
               { icon: Bookmark, label: 'Notion Web Bookmark', action: () => insertAtCursor('\n:::bookmark\ntitle: Resource Link\nurl: https://developer.mozilla.org\ndescription: Reference summary\n:::\n') },
@@ -1027,7 +1063,10 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
 
             {/* Floating Selection Formatting Bar */}
             {hasSelection && (
-              <div className="absolute top-[10.5rem] left-1/2 -translate-x-1/2 z-30 flex items-center gap-0.5 p-1 rounded-full floating-capsule">
+              <div
+                onPointerDown={(e) => e.preventDefault()}
+                className="absolute top-[calc(10.5rem+var(--sat))] left-1/2 -translate-x-1/2 z-30 flex items-center gap-0.5 p-1 rounded-full floating-capsule"
+              >
                 <button
                   type="button"
                   onClick={() => insertAtCursor('', '**', '**')}
@@ -1299,9 +1338,9 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
               spellCheck={false}
               placeholder="Write Markdown, type '/' for Notion blocks, '@' for dates/reminders/pages, '[[' for wikilinks, or paste images..."
               style={{ paddingLeft: 'var(--layout-pad)', paddingRight: 'var(--layout-pad)' }}
-              className={`flex-1 w-full pb-36 lg:pb-16 resize-none bg-white dark:bg-[#0B0D10] text-[#0F172A] dark:text-[#E2E8F0] font-mono text-sm leading-7 focus:outline-none ${
+              className={`flex-1 w-full safe-pb-content resize-none bg-white dark:bg-[#0B0D10] text-[#0F172A] dark:text-[#E2E8F0] font-mono text-sm leading-7 focus:outline-none ${
                 file.locked ? 'opacity-80 cursor-not-allowed' : ''
-              } ${openTabs.length > 1 ? 'pt-[11.5rem] lg:pt-[13.5rem]' : 'pt-[11rem]'}`}
+              } ${openTabs.length > 1 ? 'safe-pt-editor-compact-tabs lg:pt-[calc(13.5rem+var(--sat))]' : 'safe-pt-editor-compact'}`}
             />
           </div>
         )}
@@ -1310,7 +1349,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
         {viewMode === 'blocks' && (
           <div
             className={`flex-1 relative overflow-y-auto bg-white dark:bg-[#0B0D10] ${
-              openTabs.length > 1 ? 'pt-[8.25rem] lg:pt-[10.25rem]' : 'pt-[8rem]'
+              openTabs.length > 1 ? 'safe-pt-editor-tabs' : 'safe-pt-editor'
             }`}
           >
             <NotionBlockEditor
@@ -1353,15 +1392,15 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
             className={`${viewMode === 'split' ? 'w-1/2' : 'flex-1'} relative overflow-y-auto bg-white dark:bg-[#0B0D10] ${
               viewMode === 'read'
                 ? openTabs.length > 1
-                  ? 'pt-[8.25rem] lg:pt-[10.25rem]'
-                  : 'pt-[8rem]'
+                  ? 'safe-pt-editor-tabs'
+                  : 'safe-pt-editor'
                 : openTabs.length > 1
-                  ? 'pt-[11rem] lg:pt-[13rem]'
-                  : 'pt-[10.5rem]'
+                  ? 'safe-pt-editor-compact lg:pt-[calc(13rem+var(--sat))]'
+                  : 'pt-[calc(10.5rem+var(--sat))]'
             }`}
           >
             {readProgress > 0 && (
-              <div className="fixed top-0 left-0 right-0 z-50 h-0.5 bg-transparent pointer-events-none">
+              <div className="fixed safe-reading-bar left-0 right-0 z-50 h-0.5 bg-transparent pointer-events-none">
                 <div
                   style={{ width: `${readProgress}%` }}
                   className="h-full bg-[#1D4ED8] dark:bg-[#3B82F6] transition-[width] duration-100"
@@ -1420,7 +1459,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                     exit={{ opacity: 0, x: 28, scale: 0.98 }}
                     transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                     aria-label="Document Inspector"
-                    className="fixed top-3 bottom-3 right-3 z-[70] w-[min(calc(100vw-1.5rem),356px)] rounded-3xl floating-capsule flex flex-col overflow-hidden text-[#0F172A] dark:text-[#F1F5F9]"
+                    className="fixed safe-side-drawer z-[70] w-[min(calc(100vw-1.5rem),356px)] rounded-3xl floating-capsule flex flex-col overflow-hidden text-[#0F172A] dark:text-[#F1F5F9]"
                   >
                     <div className="flex items-center justify-between px-4 h-13 border-b border-[#E2E8F0]/80 dark:border-[#232832]/80 shrink-0">
                   <div className="flex items-center gap-2 min-w-0">
@@ -1736,12 +1775,22 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                 <ul className="space-y-1 text-xs">
                   {analytics.headings.map((h) => (
                     <li key={h.id} style={{ paddingLeft: `${Math.max(0, h.level - 1) * 10}px` }}>
-                      <a
-                        href={`#${h.id}`}
-                        className="block py-0.5 text-[#475569] dark:text-[#94A3B8] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] truncate"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (viewMode === 'edit' || viewMode === 'blocks') {
+                            onChangeViewMode('read');
+                          }
+                          setShowInspector(false);
+                          window.setTimeout(() => {
+                            const el = document.getElementById(h.id);
+                            el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }, 120);
+                        }}
+                        className="w-full text-left block py-1.5 text-[#475569] dark:text-[#94A3B8] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6] truncate"
                       >
                         {h.text}
-                      </a>
+                      </button>
                     </li>
                   ))}
                 </ul>

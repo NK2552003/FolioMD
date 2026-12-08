@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import katex from 'katex';
 import {
   ChevronDown,
@@ -23,6 +23,12 @@ import type {
   VaultFolder,
 } from '../../types/vault';
 import { parseFrontmatter, slugifyHeading, stripExtension } from '../../utils/autoDetect';
+import {
+  isNativeAndroid,
+  openSafeExternalUrl,
+  registerBackHandler,
+  sanitizeExternalUrl,
+} from '../../utils/nativeBridge';
 import { NotionPageHeader } from '../editor/NotionPageHeader';
 import { MathPlotBlock } from './MathPlotBlock';
 import { MermaidBlock } from './MermaidBlock';
@@ -96,9 +102,13 @@ function renderKatex(tex: string, displayMode: boolean): string {
       displayMode,
       throwOnError: false,
       strict: false,
+      trust: false,
     });
   } catch {
-    return tex;
+    return tex
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
   }
 }
 
@@ -210,6 +220,22 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
 }) => {
   const [lightboxImg, setLightboxImg] = useState<{ src: string; alt: string; meta?: string } | null>(null);
 
+  useEffect(() => {
+    if (!lightboxImg) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxImg(null);
+    };
+    window.addEventListener('keydown', onKey);
+    const unregBack = registerBackHandler(() => {
+      setLightboxImg(null);
+      return true;
+    });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      unregBack();
+    };
+  }, [lightboxImg]);
+
   const findVaultFile = (target: string): VaultFile | undefined => {
     const cleaned = stripExtension(target.trim()).toLowerCase();
     return allFiles.find(
@@ -232,56 +258,8 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
     );
   };
 
-  // Auto-detected non-markdown viewers
-  if (file.detectedType === 'csv') {
-    return (
-      <div style={{ padding: 'var(--layout-pad)' }} className="max-w-4xl mx-auto">
-        <div className="mb-4 pb-3 border-b border-[#E2E8F0] dark:border-[#232832]">
-          <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">{file.name}</h1>
-          <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
-            Auto-detected CSV dataset · {file.content.split(/\r?\n/).length} lines
-          </p>
-        </div>
-        <CsvTableBlock code={file.content} />
-      </div>
-    );
-  }
-
-  if (file.detectedType === 'code' || file.detectedType === 'json') {
-    return (
-      <div style={{ padding: 'var(--layout-pad)' }} className="max-w-4xl mx-auto">
-        <div className="mb-4 pb-3 border-b border-[#E2E8F0] dark:border-[#232832]">
-          <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">{file.name}</h1>
-          <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
-            Auto-detected {file.language || file.detectedType} file · {analytics.charCount} chars
-          </p>
-        </div>
-        <CodeBlock
-          code={file.content}
-          language={file.language || file.extension}
-          showLineNumbers={readerPrefs.showLineNumbers}
-        />
-      </div>
-    );
-  }
-
-  if (file.detectedType === 'latex') {
-    return (
-      <div style={{ padding: 'var(--layout-pad)' }} className="max-w-4xl mx-auto">
-        <div className="mb-4 pb-3 border-b border-[#E2E8F0] dark:border-[#232832]">
-          <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">{file.name}</h1>
-          <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">Auto-detected LaTeX document</p>
-        </div>
-        <div
-          className="p-5 rounded-lg border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B]"
-          dangerouslySetInnerHTML={{ __html: renderKatex(file.content, true) }}
-        />
-      </div>
-    );
-  }
-
   const { footnotes, blocks } = useMemo(() => {
-    const rawLines = file.content.split(/\r?\n/);
+    const rawLines = file.detectedType === 'markdown' ? file.content.split(/\r?\n/) : [];
     const fnMap: Record<string, string> = {};
     const startLine = analytics.bodyStartLine;
 
@@ -590,7 +568,55 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
     }
 
     return { footnotes: fnMap, blocks: parsed };
-  }, [file.content, analytics.bodyStartLine]);
+  }, [file.content, file.detectedType, analytics.bodyStartLine]);
+
+  // Auto-detected non-markdown viewers (placed after hooks to strictly obey Rules of Hooks)
+  if (file.detectedType === 'csv') {
+    return (
+      <div style={{ padding: 'var(--layout-pad)' }} className="max-w-4xl mx-auto safe-pb-content">
+        <div className="mb-4 pb-3 border-b border-[#E2E8F0] dark:border-[#232832]">
+          <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">{file.name}</h1>
+          <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
+            Auto-detected CSV dataset · {file.content.split(/\r?\n/).length} lines
+          </p>
+        </div>
+        <CsvTableBlock code={file.content} />
+      </div>
+    );
+  }
+
+  if (file.detectedType === 'code' || file.detectedType === 'json') {
+    return (
+      <div style={{ padding: 'var(--layout-pad)' }} className="max-w-4xl mx-auto safe-pb-content">
+        <div className="mb-4 pb-3 border-b border-[#E2E8F0] dark:border-[#232832]">
+          <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">{file.name}</h1>
+          <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
+            Auto-detected {file.language || file.detectedType} file · {analytics.charCount} chars
+          </p>
+        </div>
+        <CodeBlock
+          code={file.content}
+          language={file.language || file.extension}
+          showLineNumbers={readerPrefs.showLineNumbers}
+        />
+      </div>
+    );
+  }
+
+  if (file.detectedType === 'latex') {
+    return (
+      <div style={{ padding: 'var(--layout-pad)' }} className="max-w-4xl mx-auto safe-pb-content">
+        <div className="mb-4 pb-3 border-b border-[#E2E8F0] dark:border-[#232832]">
+          <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">{file.name}</h1>
+          <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">Auto-detected LaTeX document</p>
+        </div>
+        <div
+          className="p-5 rounded-lg border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B]"
+          dangerouslySetInnerHTML={{ __html: renderKatex(file.content, true) }}
+        />
+      </div>
+    );
+  }
 
   // Inline tokenizer supporting multiple chained [[Note]], @remind(...), @date(...), @today, @tomorrow, @[Page], and relative [text](file.md) links
   const renderInline = (text: string, keyPrefix: string): React.ReactNode[] => {
@@ -738,7 +764,13 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         // Internal relative .md markdown links resolve directly inside vault!
         if (/\.md(#.*)?$/i.test(href) && !/^https?:\/\//i.test(href)) {
           const [mdFile, mdHash] = href.split('#');
-          const cleanName = decodeURIComponent(mdFile.replace(/^\.?\//, ''));
+          const rawName = mdFile.replace(/^\.?\//, '');
+          let cleanName = rawName;
+          try {
+            cleanName = decodeURIComponent(rawName);
+          } catch {
+            cleanName = rawName;
+          }
           tokens.push(
             <button
               key={k}
@@ -751,17 +783,28 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
             </button>
           );
         } else {
-          tokens.push(
-            <a
-              key={k}
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[#1D4ED8] dark:text-[#3B82F6] underline underline-offset-4 hover:opacity-80"
-            >
-              {label}
-            </a>
-          );
+          const safeHref = sanitizeExternalUrl(href);
+          if (!safeHref) {
+            tokens.push(<span key={k}>{label}</span>);
+          } else {
+            tokens.push(
+              <a
+                key={k}
+                href={safeHref}
+                target={safeHref.startsWith('#') ? undefined : '_blank'}
+                rel={safeHref.startsWith('#') ? undefined : 'noopener noreferrer'}
+                onClick={(e) => {
+                  if (!safeHref.startsWith('#') && isNativeAndroid()) {
+                    e.preventDefault();
+                    void openSafeExternalUrl(safeHref);
+                  }
+                }}
+                className="text-[#1D4ED8] dark:text-[#3B82F6] underline underline-offset-4 hover:opacity-80"
+              >
+                {label}
+              </a>
+            );
+          }
         }
       } else if (match[8]) {
         tokens.push(
@@ -908,7 +951,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         paddingInline: 'var(--layout-pad)',
         paddingTop: 'var(--layout-pad)',
       }}
-      className={`${widthClass} mx-auto pb-32 lg:pb-16 leading-[1.72] text-[#0F172A] dark:text-[#E2E8F0] ${
+      className={`${widthClass} mx-auto safe-pb-content leading-[1.72] text-[#0F172A] dark:text-[#E2E8F0] ${
         readerPrefs.serifMode ? 'font-serif-reading' : ''
       }`}
     >
@@ -1081,18 +1124,31 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
           }
 
           case 'bookmark': {
+            const safeBookmarkUrl = sanitizeExternalUrl(block.url);
             let domain = block.url;
             try {
-              domain = new URL(block.url).hostname.replace(/^www\./, '');
+              if (safeBookmarkUrl) {
+                domain = new URL(safeBookmarkUrl).hostname.replace(/^www\./, '');
+              }
             } catch {
               // keep raw
             }
             return (
               <a
                 key={bIdx}
-                href={block.url || '#'}
-                target="_blank"
-                rel="noopener noreferrer"
+                href={safeBookmarkUrl || '#'}
+                target={safeBookmarkUrl ? '_blank' : undefined}
+                rel={safeBookmarkUrl ? 'noopener noreferrer' : undefined}
+                onClick={(e) => {
+                  if (!safeBookmarkUrl) {
+                    e.preventDefault();
+                    return;
+                  }
+                  if (isNativeAndroid()) {
+                    e.preventDefault();
+                    void openSafeExternalUrl(safeBookmarkUrl);
+                  }
+                }}
                 className="my-5 flex items-center justify-between gap-4 p-4 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] transition-colors no-underline group"
               >
                 <div className="min-w-0 flex-1">
@@ -1205,7 +1261,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
               <Tag
                 key={bIdx}
                 id={block.id}
-                className={`font-display text-[#0F172A] dark:text-[#F8FAFC] scroll-mt-16 ${sizeMap[block.level]}`}
+                className={`font-display text-[#0F172A] dark:text-[#F8FAFC] scroll-mt-36 ${sizeMap[block.level]}`}
               >
                 {renderInline(block.text, `h-${bIdx}`)}
               </Tag>
@@ -1439,7 +1495,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={() => setLightboxImg(null)}
-            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8"
+            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center safe-inset-modal"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.94 }}
@@ -1447,20 +1503,22 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ type: 'spring', stiffness: 360, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative max-w-5xl max-h-[90vh] flex flex-col items-center"
+              className="relative w-full max-w-5xl max-h-[calc(100dvh-2.5rem-var(--sat)-var(--sab))] flex flex-col items-center gap-3"
             >
-              <button
-                type="button"
-                onClick={() => setLightboxImg(null)}
-                className="absolute -top-11 right-0 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
-                aria-label="Close image preview"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="w-full flex items-center justify-end">
+                <button
+                  type="button"
+                  onClick={() => setLightboxImg(null)}
+                  className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
+                  aria-label="Close image preview"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
               <img
                 src={lightboxImg.src}
                 alt={lightboxImg.alt}
-                className="max-w-full max-h-[82vh] rounded-2xl border border-white/15 object-contain bg-[#0B0D10]"
+                className="max-w-full max-h-[calc(100dvh-8rem-var(--sat)-var(--sab))] rounded-2xl border border-white/15 object-contain bg-[#0B0D10]"
               />
               <div className="mt-3 text-xs text-white/90 text-center">
                 <span className="font-medium">{lightboxImg.alt}</span>

@@ -145,74 +145,81 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
     const ro = new ResizeObserver(resize);
     ro.observe(container);
 
+    let frameCount = 0;
     const step = () => {
+      frameCount++;
       const w = container.clientWidth;
       const h = container.clientHeight;
       const nodes = simNodesRef.current;
       const edges = simEdgesRef.current;
       const nodeById = new Map(nodes.map((n) => [n.id, n]));
 
-      // Force simulation step
-      const repulsion = 2400;
-      const springDist = 115;
-      const springK = 0.015;
-      const gravity = 0.008;
-      const damping = 0.86;
+      const isDragging = dragStateRef.current.type !== 'none';
+      const shouldSimulate = isDragging || frameCount < 240;
 
-      for (let i = 0; i < nodes.length; i++) {
-        const a = nodes[i];
-        if (dragStateRef.current.type === 'node' && dragStateRef.current.nodeId === a.id) continue;
+      // Force simulation step (cools down after layout stabilizes to preserve mobile battery)
+      if (shouldSimulate) {
+        const repulsion = 2400;
+        const springDist = 115;
+        const springK = 0.015;
+        const gravity = 0.008;
+        const damping = 0.86;
 
-        // Center gravity
-        a.vx += -a.x * gravity;
-        a.vy += -a.y * gravity;
+        for (let i = 0; i < nodes.length; i++) {
+          const a = nodes[i];
+          if (dragStateRef.current.type === 'node' && dragStateRef.current.nodeId === a.id) continue;
 
-        // Pairwise repulsion
-        for (let j = i + 1; j < nodes.length; j++) {
-          const b = nodes[j];
-          const dx = a.x - b.x;
-          const dy = a.y - b.y;
-          const distSq = dx * dx + dy * dy + 16;
-          const force = repulsion / distSq;
-          const dist = Math.sqrt(distSq);
-          const fx = (dx / dist) * force;
-          const fy = (dy / dist) * force;
-          a.vx += fx;
-          a.vy += fy;
-          if (!(dragStateRef.current.type === 'node' && dragStateRef.current.nodeId === b.id)) {
-            b.vx -= fx;
-            b.vy -= fy;
+          // Center gravity
+          a.vx += -a.x * gravity;
+          a.vy += -a.y * gravity;
+
+          // Pairwise repulsion
+          for (let j = i + 1; j < nodes.length; j++) {
+            const b = nodes[j];
+            const dx = a.x - b.x;
+            const dy = a.y - b.y;
+            const distSq = dx * dx + dy * dy + 16;
+            const force = repulsion / distSq;
+            const dist = Math.sqrt(distSq);
+            const fx = (dx / dist) * force;
+            const fy = (dy / dist) * force;
+            a.vx += fx;
+            a.vy += fy;
+            if (!(dragStateRef.current.type === 'node' && dragStateRef.current.nodeId === b.id)) {
+              b.vx -= fx;
+              b.vy -= fy;
+            }
           }
         }
-      }
 
-      // Edge springs
-      for (const e of edges) {
-        const s = nodeById.get(e.source);
-        const t = nodeById.get(e.target);
-        if (!s || !t) continue;
-        const dx = t.x - s.x;
-        const dy = t.y - s.y;
-        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const delta = dist - (e.kind === 'tag' ? springDist * 0.85 : springDist);
-        const fx = (dx / dist) * delta * springK;
-        const fy = (dy / dist) * delta * springK;
-        if (!(dragStateRef.current.type === 'node' && dragStateRef.current.nodeId === s.id)) {
-          s.vx += fx;
-          s.vy += fy;
+        // Edge springs
+        for (const e of edges) {
+          const s = nodeById.get(e.source);
+          const t = nodeById.get(e.target);
+          if (!s || !t) continue;
+          const dx = t.x - s.x;
+          const dy = t.y - s.y;
+          const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+          const delta = dist - (e.kind === 'tag' ? springDist * 0.85 : springDist);
+          const fx = (dx / dist) * delta * springK;
+          const fy = (dy / dist) * delta * springK;
+          if (!(dragStateRef.current.type === 'node' && dragStateRef.current.nodeId === s.id)) {
+            s.vx += fx;
+            s.vy += fy;
+          }
+          if (!(dragStateRef.current.type === 'node' && dragStateRef.current.nodeId === t.id)) {
+            t.vx -= fx;
+            t.vy -= fy;
+          }
         }
-        if (!(dragStateRef.current.type === 'node' && dragStateRef.current.nodeId === t.id)) {
-          t.vx -= fx;
-          t.vy -= fy;
-        }
-      }
 
-      for (const n of nodes) {
-        if (dragStateRef.current.type === 'node' && dragStateRef.current.nodeId === n.id) continue;
-        n.vx *= damping;
-        n.vy *= damping;
-        n.x += n.vx;
-        n.y += n.vy;
+        for (const n of nodes) {
+          if (dragStateRef.current.type === 'node' && dragStateRef.current.nodeId === n.id) continue;
+          n.vx *= damping;
+          n.vy *= damping;
+          n.x += n.vx;
+          n.y += n.vy;
+        }
       }
 
       // Draw frame
@@ -384,7 +391,7 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
   return (
     <div className="relative h-full w-full bg-white dark:bg-[#0B0D10] overflow-hidden">
       {/* Mobile: Stacked Toast-Deck Header | Desktop (sm+): Suspended Bulletin Sub-Header */}
-      <div className="pointer-events-none absolute top-[3.35rem] sm:top-[3.75rem] inset-x-5 sm:inset-x-9 z-30 flex flex-col items-center">
+      <div className="pointer-events-none absolute safe-top-sub inset-x-5 sm:inset-x-9 z-30 flex flex-col items-center">
         <HangingRopes className="w-full max-w-4xl" />
         <div className="pointer-events-auto w-full max-w-4xl rounded-b-[22px] rounded-t-2xl sm:rounded-2xl floating-toast-layer-2 pt-3 pb-2 px-3 sm:py-2 md:py-1.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full md:w-auto">
@@ -551,6 +558,12 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
             dragStateRef.current.type = 'none';
             dragStateRef.current.nodeId = null;
           }}
+          onPointerCancel={() => {
+            dragStateRef.current.type = 'none';
+            dragStateRef.current.nodeId = null;
+            hoveredIdRef.current = null;
+            setHoveredNode(null);
+          }}
           onPointerLeave={() => {
             dragStateRef.current.type = 'none';
             hoveredIdRef.current = null;
@@ -559,7 +572,7 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
         />
 
         {/* Quiet Legend & Node Count Overlay (Elevated above mobile floating dock) */}
-        <div className="absolute left-3 lg:left-5 bottom-[5.25rem] lg:bottom-5 pointer-events-none px-3.5 py-2 rounded-full floating-capsule text-xs text-[#475569] dark:text-[#94A3B8] flex flex-wrap items-center gap-2.5 tabular-nums">
+        <div className="absolute left-3 lg:left-5 safe-bottom-float pointer-events-none px-3.5 py-2 rounded-full floating-capsule text-xs text-[#475569] dark:text-[#94A3B8] flex flex-wrap items-center gap-2.5 tabular-nums">
           <span>
             <strong className="text-[#0F172A] dark:text-[#F1F5F9]">{visibleNodes.length}</strong> nodes
           </span>
@@ -573,7 +586,7 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
 
         {/* Hovered Node Detail Readout */}
         {hoveredNode && (
-          <div className="absolute right-3 lg:right-5 top-[8.25rem] pointer-events-none px-3.5 py-2.5 rounded-2xl floating-capsule text-xs max-w-xs">
+          <div className="absolute right-3 lg:right-5 safe-top-graph-card pointer-events-none px-3.5 py-2.5 rounded-2xl floating-capsule text-xs max-w-xs">
             <div className="flex items-center gap-1.5 font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
               <LocateFixed className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
               <span className="truncate">{hoveredNode.label}</span>

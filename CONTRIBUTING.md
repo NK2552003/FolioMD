@@ -60,8 +60,9 @@ For security vulnerabilities, please follow [SECURITY.md](SECURITY.md) instead o
 
 ```bash
 npm run build
-npm install @capacitor/core @capacitor/cli @capacitor/android
+npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
 npx cap add android
+npm run android:configure
 npx cap sync android
 cd android && ./gradlew assembleDebug
 ```

@@ -25,6 +25,12 @@
     --radius-pill: 9999px;
     --inset-float-mobile: 12px;
     --inset-float-desktop: 20px;
+    /* Unified Android Capacitor 9 & iOS/PWA safe-area insets (prevents double-padding) */
+    --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+    --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+    --sal: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+    --sar: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+    color-scheme: light;
   }
 
   .dark {
@@ -37,6 +43,7 @@
     --text-muted: #94A3B8;
     --accent-primary: #3B82F6;
     --accent-hover: #60A5FA;
+    color-scheme: dark;
   }
 
   html,
@@ -106,9 +113,112 @@ html.pad-relaxed {
   font-variant-numeric: tabular-nums;
 }
 
-/* Safe area padding for Android/iOS standalone PWA */
+/* Safe area utilities for Android edge-to-edge (Capacitor 9) & iOS/PWA */
+.pt-safe {
+  padding-top: var(--sat);
+}
 .pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--sab);
+}
+.safe-top-bar-scrim {
+  height: var(--sat);
+}
+.safe-reading-bar {
+  top: var(--sat);
+}
+.safe-top-header {
+  top: calc(0.75rem + var(--sat));
+}
+.safe-top-sub {
+  top: calc(3.35rem + var(--sat));
+}
+@media (min-width: 640px) {
+  .safe-top-sub {
+    top: calc(3.75rem + var(--sat));
+  }
+}
+.safe-top-toast {
+  top: calc(4.25rem + var(--sat));
+}
+.safe-top-popover {
+  top: calc(7.5rem + var(--sat));
+}
+.safe-top-graph-card {
+  top: calc(8.25rem + var(--sat));
+}
+.safe-pt-sub {
+  padding-top: calc(3.35rem + var(--sat));
+}
+@media (min-width: 640px) {
+  .safe-pt-sub {
+    padding-top: calc(3.75rem + var(--sat));
+  }
+}
+.safe-pt-content {
+  padding-top: calc(7.75rem + var(--sat));
+}
+@media (min-width: 640px) {
+  .safe-pt-content {
+    padding-top: calc(8.25rem + var(--sat));
+  }
+}
+.safe-pt-editor {
+  padding-top: calc(8rem + var(--sat));
+}
+.safe-pt-editor-tabs {
+  padding-top: calc(8.25rem + var(--sat));
+}
+@media (min-width: 1024px) {
+  .safe-pt-editor-tabs {
+    padding-top: calc(10.25rem + var(--sat));
+  }
+}
+.safe-pt-editor-compact {
+  padding-top: calc(11rem + var(--sat));
+}
+.safe-pt-editor-compact-tabs {
+  padding-top: calc(11.5rem + var(--sat));
+}
+.safe-pb-content {
+  padding-bottom: calc(8rem + var(--sab));
+}
+@media (min-width: 1024px) {
+  .safe-pb-content {
+    padding-bottom: calc(3rem + var(--sab));
+  }
+}
+.safe-bottom-dock {
+  bottom: calc(0.75rem + var(--sab));
+}
+.safe-bottom-fab {
+  bottom: calc(5.4rem + var(--sab));
+}
+.safe-bottom-float {
+  bottom: calc(5.25rem + var(--sab));
+}
+@media (min-width: 1024px) {
+  .safe-bottom-float {
+    bottom: calc(1.25rem + var(--sab));
+  }
+}
+.safe-side-drawer {
+  top: calc(0.75rem + var(--sat));
+  bottom: calc(0.75rem + var(--sab));
+  right: calc(0.75rem + var(--sar));
+}
+.safe-inset-modal {
+  padding-top: calc(0.75rem + var(--sat));
+  padding-right: calc(0.75rem + var(--sar));
+  padding-bottom: calc(0.75rem + var(--sab));
+  padding-left: calc(0.75rem + var(--sal));
+}
+@media (min-width: 640px) {
+  .safe-inset-modal {
+    padding-top: calc(1.25rem + var(--sat));
+    padding-right: calc(1.25rem + var(--sar));
+    padding-bottom: calc(1.25rem + var(--sab));
+    padding-left: calc(1.25rem + var(--sal));
+  }
 }
 
 /* Clean minimal vertical scrollbars & hidden horizontal scrollbars */

@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { History, Plus, RotateCcw, X } from 'lucide-react';
 import type { NoteVersion, VaultFile } from '../../types/vault';
+import { registerBackHandler } from '../../utils/nativeBridge';
 
 interface VersionHistoryModalProps {
   open: boolean;
@@ -41,6 +42,28 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
   const [selectedId, setSelectedId] = useState<string | null>(versions[0]?.id || null);
   const [label, setLabel] = useState('');
 
+  useEffect(() => {
+    if (!open) return;
+    setSelectedId(versions[0]?.id || null);
+    setLabel('');
+  }, [open, file.id]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    const unreg = registerBackHandler(() => {
+      onClose();
+      return true;
+    });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      unreg();
+    };
+  }, [open, onClose]);
+
   const selectedVersion = useMemo(
     () => versions.find((v) => v.id === selectedId) || versions[0] || null,
     [versions, selectedId]
@@ -55,11 +78,11 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center safe-inset-modal"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl h-[82vh] rounded-3xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-4xl h-[calc(100dvh-2rem-var(--sat)-var(--sab))] max-h-[85dvh] rounded-3xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] flex flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -148,14 +171,16 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
                   </span>
                   <button
                     type="button"
+                    disabled={file.locked}
                     onClick={() => {
+                      if (file.locked) return;
                       onRestoreVersion(selectedVersion.id);
                       onClose();
                     }}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 h-11 sm:h-10 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white font-semibold hover:bg-[#1E40AF] transition-colors shrink-0"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 h-11 sm:h-10 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white font-semibold hover:bg-[#1E40AF] transition-colors shrink-0 disabled:opacity-50"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Restore This Version</span>
+                    <span>{file.locked ? 'Note Locked' : 'Restore This Version'}</span>
                   </button>
                 </div>
                 <div className="flex-1 overflow-y-auto p-3 font-mono text-xs leading-6">

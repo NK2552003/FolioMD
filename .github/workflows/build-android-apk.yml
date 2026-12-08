@@ -1,4 +1,4 @@
-name: Build FolioMD Android APK & Release
+name: Build Android APK & Auto Release
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_type:
-        description: 'SemVer bump type (auto inspects Conventional Commits since last tag)'
+        description: 'SemVer bump type (auto detects from commits and CHANGELOG.md)'
         required: false
         default: 'auto'
         type: choice
@@ -33,68 +33,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Determine next release tag
-        id: version
-        env:
-          RELEASE_TYPE: ${{ inputs.release_type || 'auto' }}
-        run: |
-          set -euo pipefail
-
-          EXISTING_HEAD_TAG=$(git tag --points-at HEAD --sort=-v:refname | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | awk 'NR==1')
-          if [ -n "$EXISTING_HEAD_TAG" ]; then
-            VERSION="${EXISTING_HEAD_TAG#v}"
-            echo "tag=$EXISTING_HEAD_TAG" >> "$GITHUB_OUTPUT"
-            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-            echo "already_tagged=true" >> "$GITHUB_OUTPUT"
-            echo "HEAD is already tagged as $EXISTING_HEAD_TAG"
-            exit 0
-          fi
-
-          LATEST_TAG=$(git tag --list --sort=-v:refname | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | awk 'NR==1')
-          BUMP="${RELEASE_TYPE:-auto}"
-
-          if [ -z "$LATEST_TAG" ]; then
-            NEW_TAG="v1.0.0"
-          else
-            VERSION="${LATEST_TAG#v}"
-            IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
-
-            if [ "$BUMP" = "auto" ]; then
-              COMMITS=$(git log "${LATEST_TAG}..HEAD" --pretty=format:"%s%n%b")
-              if grep -qE '(BREAKING CHANGE|^[a-z]+(\([^)]*\))?!:)' <<< "$COMMITS"; then
-                BUMP="major"
-              elif grep -qE '^feat(\([^)]*\))?:' <<< "$COMMITS"; then
-                BUMP="minor"
-              else
-                BUMP="patch"
-              fi
-            fi
-
-            case "$BUMP" in
-              major)
-                MAJOR=$((MAJOR + 1))
-                MINOR=0
-                PATCH=0
-                ;;
-              minor)
-                MINOR=$((MINOR + 1))
-                PATCH=0
-                ;;
-              *)
-                PATCH=$((PATCH + 1))
-                ;;
-            esac
-
-            NEW_TAG="v${MAJOR}.${MINOR}.${PATCH}"
-          fi
-
-          NEW_VERSION="${NEW_TAG#v}"
-          echo "tag=$NEW_TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-          echo "already_tagged=false" >> "$GITHUB_OUTPUT"
-          echo "previous_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
-          echo "Next release tag: $NEW_TAG (previous: ${LATEST_TAG:-none}, bump: $BUMP)"
-
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
@@ -106,28 +44,30 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install dependencies & build web bundle
+      - name: Plan next SemVer tag & auto-detect changelog
+        id: release
+        env:
+          RELEASE_TYPE: ${{ inputs.release_type || 'auto' }}
+        run: |
+          node scripts/release-changelog.mjs --plan --notes-out RELEASE_NOTES.md
+
+      - name: Install dependencies, type-check & build web bundle
+        env:
+          APP_VERSION: ${{ steps.release.outputs.version }}
         run: |
           npm install
+          npm run lint
           npm run build
 
-      - name: Add Capacitor Android platform & sync web assets
+      - name: Add Capacitor Android platform & apply native Android configuration
         env:
-          APP_VERSION: ${{ steps.version.outputs.version }}
+          APP_VERSION: ${{ steps.release.outputs.version }}
           APP_VERSION_CODE: ${{ github.run_number }}
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
           npx cap add android
+          node scripts/configure-android.mjs
           npx cap sync android
-          node -e '
-            const fs = require("fs");
-            const file = "android/app/build.gradle";
-            let content = fs.readFileSync(file, "utf8");
-            content = content
-              .replace(/versionCode\s+\d+/, `versionCode ${process.env.APP_VERSION_CODE}`)
-              .replace(/versionName\s+"[^"]*"/, `versionName "${process.env.APP_VERSION}"`);
-            fs.writeFileSync(file, content);
-          '
 
       - name: Build Debug Android APK with Gradle
         working-directory: android
@@ -135,34 +75,63 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleDebug
 
-      - name: Prepare versioned APK
+      - name: Prepare versioned APK & SHA-256 checksum
         env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk "FolioMD-${RELEASE_TAG}-android.apk"
-
-      - name: Upload FolioMD-Android.apk artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: FolioMD-Android-APK-${{ steps.version.outputs.tag }}
-          path: FolioMD-${{ steps.version.outputs.tag }}-android.apk
-          retention-days: 30
-
-      - name: Create Git Tag & GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          APP_NAME: ${{ steps.release.outputs.app_name }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
-          APK_FILE="FolioMD-${RELEASE_TAG}-android.apk"
+          APK_FILE="${APP_NAME}-${RELEASE_TAG}-android.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_FILE"
+          sha256sum "$APK_FILE" > SHA256SUMS.txt
+          echo "apk_file=$APK_FILE" >> "$GITHUB_OUTPUT"
+        id: package
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.release.outputs.app_name }}-Android-APK-${{ steps.release.outputs.tag }}
+          path: |
+            ${{ steps.package.outputs.apk_file }}
+            SHA256SUMS.txt
+          retention-days: 30
+
+      - name: Update CHANGELOG.md, create Git Tag & publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_NAME: ${{ steps.release.outputs.app_name }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_TYPE: ${{ inputs.release_type || 'auto' }}
+          ALREADY_TAGGED: ${{ steps.release.outputs.already_tagged }}
+          APK_FILE: ${{ steps.package.outputs.apk_file }}
+        run: |
+          set -euo pipefail
+
+          node scripts/release-changelog.mjs --apply --apk "$APK_FILE" --notes-out RELEASE_NOTES.md
+
+          TARGET_SHA="$GITHUB_SHA"
+          if [ "$ALREADY_TAGGED" != "true" ] && [ -n "$(git status --porcelain CHANGELOG.md package.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add CHANGELOG.md package.json
+            git commit -m "chore(release): ${RELEASE_TAG} [skip ci]"
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              TARGET_SHA="$(git rev-parse HEAD)"
+            else
+              echo "Branch push skipped (e.g. protected branch); tagging original commit $GITHUB_SHA."
+              git reset --hard "$GITHUB_SHA"
+            fi
+          fi
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists; updating APK asset."
-            gh release upload "$RELEASE_TAG" "$APK_FILE" --clobber
+            echo "Release $RELEASE_TAG already exists; updating assets and notes."
+            gh release upload "$RELEASE_TAG" "$APK_FILE" SHA256SUMS.txt --clobber
+            gh release edit "$RELEASE_TAG" --notes-file RELEASE_NOTES.md
           else
             gh release create "$RELEASE_TAG" \
               "$APK_FILE" \
-              --target "$GITHUB_SHA" \
-              --title "FolioMD ${RELEASE_TAG}" \
-              --generate-notes
+              SHA256SUMS.txt \
+              --target "$TARGET_SHA" \
+              --title "${APP_NAME} ${RELEASE_TAG}" \
+              --notes-file RELEASE_NOTES.md
           fi

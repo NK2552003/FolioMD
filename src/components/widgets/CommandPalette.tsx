@@ -139,8 +139,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     [query, theme, onCreateFile, onNavigate, onToggleTheme, onExportZip, onOpenExportNote, onOpenAiCapture, onClose]
   );
 
+  const filteredActions = useMemo(() => {
+    const raw = query.trim();
+    const q = (raw.startsWith('>') ? raw.slice(1) : raw).trim().toLowerCase();
+    return actions.filter((a) => !q || a.label.toLowerCase().includes(q));
+  }, [actions, query]);
+
   const matchingFiles = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const raw = query.trim();
+    if (raw.startsWith('>')) return [];
+    const q = raw.toLowerCase();
     return files
       .filter((f) => !q || f.name.toLowerCase().includes(q) || f.content.toLowerCase().includes(q))
       .slice(0, 8);
@@ -154,7 +162,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.14 }}
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-start justify-center pt-[12vh] px-3 sm:px-5"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-start justify-center pt-[calc(3.5rem+var(--sat))] px-3 sm:px-5 pb-safe"
           onClick={onClose}
         >
           <motion.div
@@ -173,25 +181,30 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') onClose();
-              if (e.key === 'Enter' && matchingFiles.length > 0 && !query.startsWith('>')) {
-                onSelectFile(matchingFiles[0].id);
-                onNavigate('editor');
-                onClose();
+              if (e.key === 'Enter') {
+                if (matchingFiles.length > 0 && !query.trim().startsWith('>')) {
+                  onSelectFile(matchingFiles[0].id);
+                  onNavigate('editor');
+                  onClose();
+                } else if (filteredActions.length > 0) {
+                  filteredActions[0].run();
+                }
               }
             }}
-            placeholder="Jump to note, search content, or run a command..."
+            placeholder="Jump to note, search content, or type > for commands..."
             className="flex-1 bg-transparent text-sm text-[#0F172A] dark:text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full inline-flex items-center justify-center hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#64748B]"
+            aria-label="Close command palette"
+            className="w-9 h-9 rounded-full inline-flex items-center justify-center hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#64748B]"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto p-2.5 space-y-3">
+        <div className="max-h-[60dvh] overflow-y-auto p-2.5 space-y-3">
           {matchingFiles.length > 0 && (
             <div>
               <div className="px-3 py-1 text-[11px] font-semibold text-[#64748B]">
@@ -206,7 +219,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     onNavigate('editor');
                     onClose();
                   }}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-sm text-[#0F172A] dark:text-[#F1F5F9] transition-colors"
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-sm text-[#0F172A] dark:text-[#F1F5F9] transition-colors"
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <FileText className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
@@ -220,22 +233,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             </div>
           )}
 
-          <div>
-            <div className="px-3 py-1 text-[11px] font-semibold text-[#64748B]">
-              Commands
+          {filteredActions.length > 0 && (
+            <div>
+              <div className="px-3 py-1 text-[11px] font-semibold text-[#64748B]">
+                Commands
+              </div>
+              {filteredActions.map((act) => (
+                <button
+                  key={act.id}
+                  type="button"
+                  onClick={act.run}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-sm text-[#0F172A] dark:text-[#F1F5F9] transition-colors"
+                >
+                  <act.icon className="w-4 h-4 text-[#475569] dark:text-[#94A3B8] shrink-0" />
+                  <span>{act.label}</span>
+                </button>
+              ))}
             </div>
-            {actions.map((act) => (
-              <button
-                key={act.id}
-                type="button"
-                onClick={act.run}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-sm text-[#0F172A] dark:text-[#F1F5F9] transition-colors"
-              >
-                <act.icon className="w-4 h-4 text-[#475569] dark:text-[#94A3B8] shrink-0" />
-                <span>{act.label}</span>
-              </button>
-            ))}
-          </div>
+          )}
         </div>
           </motion.div>
         </motion.div>

@@ -45,12 +45,19 @@ import type {
 } from '../../types/vault';
 import { stripExtension } from '../../utils/autoDetect';
 import { applyFiltersAndSorts, resolveCellValue } from '../../utils/notionFormula';
+import {
+  isNativeAndroid,
+  openSafeExternalUrl,
+  registerBackHandler,
+  sanitizeExternalUrl,
+} from '../../utils/nativeBridge';
 import { getCoverStyle } from '../editor/NotionPageHeader';
 import { CustomCheckbox } from '../ui/FormControls';
 import { HangingRopes } from '../ui/HangingRopes';
 
 interface NotionDatabaseViewProps {
   databases: NotionDatabase[];
+  initialDatabaseId?: string | null;
   files: VaultFile[];
   theme: 'light' | 'dark';
   onCreateDatabase: (name: string, icon?: string, description?: string) => NotionDatabase;
@@ -80,6 +87,7 @@ const VIEW_TABS: Array<{ id: DatabaseViewType; label: string; icon: React.Elemen
 
 export const NotionDatabaseView: React.FC<NotionDatabaseViewProps> = ({
   databases,
+  initialDatabaseId,
   files,
   theme,
   onCreateDatabase,
@@ -96,7 +104,15 @@ export const NotionDatabaseView: React.FC<NotionDatabaseViewProps> = ({
   onOpenNoteByTitle,
   onCreateNoteFromRow,
 }) => {
-  const [selectedDbId, setSelectedDbId] = useState<string>(databases[0]?.id || '');
+  const [selectedDbId, setSelectedDbId] = useState<string>(
+    initialDatabaseId || databases[0]?.id || ''
+  );
+
+  useEffect(() => {
+    if (initialDatabaseId && databases.some((d) => d.id === initialDatabaseId)) {
+      setSelectedDbId(initialDatabaseId);
+    }
+  }, [initialDatabaseId, databases]);
   const activeDb = useMemo(
     () => databases.find((d) => d.id === selectedDbId) || databases[0] || null,
     [databases, selectedDbId]
@@ -134,7 +150,14 @@ export const NotionDatabaseView: React.FC<NotionDatabaseViewProps> = ({
       if (e.key === 'Escape') setPeekRowId(null);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const unregBack = registerBackHandler(() => {
+      setPeekRowId(null);
+      return true;
+    });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      unregBack();
+    };
   }, [peekRowId]);
 
   // Forms
@@ -490,17 +513,27 @@ export const NotionDatabaseView: React.FC<NotionDatabaseViewProps> = ({
             placeholder="https://..."
             className="h-8 flex-1 min-w-0 px-2 rounded-lg border border-transparent hover:border-[#E2E8F0] dark:hover:border-[#232832] focus:border-[#1D4ED8] bg-transparent focus:bg-white dark:focus:bg-[#0B0D10] text-xs font-mono outline-none"
           />
-          {rawVal && (
-            <a
-              href={rawVal}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[#1D4ED8] dark:text-[#60A5FA] hover:bg-[#1D4ED8]/10 shrink-0"
-              title="Open link"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          )}
+          {rawVal && (() => {
+            const safeUrl = sanitizeExternalUrl(rawVal);
+            if (!safeUrl) return null;
+            return (
+              <a
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => {
+                  if (isNativeAndroid()) {
+                    e.preventDefault();
+                    void openSafeExternalUrl(safeUrl);
+                  }
+                }}
+                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#1D4ED8] dark:text-[#60A5FA] hover:bg-[#1D4ED8]/10 shrink-0"
+                title="Open link"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            );
+          })()}
         </div>
       );
     }
@@ -553,7 +586,7 @@ export const NotionDatabaseView: React.FC<NotionDatabaseViewProps> = ({
   return (
     <div className="relative h-full bg-white dark:bg-[#0B0D10] overflow-hidden">
       {/* Mobile: Stacked Toast-Deck Header | Desktop (sm+): Suspended Bulletin Sub-Header */}
-      <div className="pointer-events-none absolute top-[3.35rem] sm:top-[3.75rem] inset-x-5 sm:inset-x-9 z-30 flex flex-col items-center">
+      <div className="pointer-events-none absolute safe-top-sub inset-x-5 sm:inset-x-9 z-30 flex flex-col items-center">
         <HangingRopes className="w-full max-w-5xl" />
         <div className="pointer-events-auto w-full max-w-5xl rounded-b-[22px] rounded-t-2xl sm:rounded-2xl floating-toast-layer-2 pl-4 pr-2 pt-2.5 pb-1.5 sm:py-1.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -574,7 +607,7 @@ export const NotionDatabaseView: React.FC<NotionDatabaseViewProps> = ({
       </div>
 
       <div className="h-full overflow-y-auto">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-[7.75rem] sm:pt-[8.25rem] pb-32 lg:pb-12 space-y-5">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 safe-pt-content safe-pb-content space-y-5">
           {/* Database Switcher Strip */}
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
             {databases.map((db) => {
@@ -1787,7 +1820,7 @@ export const NotionDatabaseView: React.FC<NotionDatabaseViewProps> = ({
                   exit={{ opacity: 0, x: 32, scale: 0.98 }}
                   transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                   aria-label="Database Row Side-Peek"
-                  className="fixed top-3 bottom-3 right-3 z-[70] w-[min(calc(100vw-1.5rem),460px)] rounded-3xl floating-capsule flex flex-col overflow-hidden text-[#0F172A] dark:text-[#F1F5F9]"
+                  className="fixed safe-side-drawer z-[70] w-[min(calc(100vw-1.5rem),460px)] rounded-3xl floating-capsule flex flex-col overflow-hidden text-[#0F172A] dark:text-[#F1F5F9]"
                 >
                   <div className="flex items-center justify-between px-4 h-13 border-b border-[#E2E8F0]/80 dark:border-[#232832]/80 shrink-0">
                     <span className="text-xs font-bold truncate">

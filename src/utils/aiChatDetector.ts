@@ -52,25 +52,63 @@ export function parseAiChatTurns(raw: string): AiChatTurn[] {
   const trimmed = raw.trim();
   if (!trimmed) return [];
 
-  // Try JSON chat export format (e.g. array of {role, content})
+  // Try JSON chat export format (supports array of {role, content}, Claude chat_messages, and ChatGPT mapping)
   if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
     try {
       const parsed = JSON.parse(trimmed);
+      const turns: AiChatTurn[] = [];
+
+      // ChatGPT conversations.json mapping format
+      const chatGptObj = Array.isArray(parsed) && parsed[0]?.mapping ? parsed[0] : parsed;
+      if (chatGptObj && typeof chatGptObj === 'object' && chatGptObj.mapping) {
+        const nodes = Object.values(chatGptObj.mapping as Record<string, { message?: { author?: { role?: string }; content?: { parts?: unknown[] }; create_time?: number } }>);
+        nodes
+          .filter((n) => n?.message?.content?.parts?.length)
+          .sort((a, b) => (a.message?.create_time || 0) - (b.message?.create_time || 0))
+          .forEach((n) => {
+            const roleStr = String(n.message?.author?.role || '').toLowerCase();
+            if (roleStr === 'system') return;
+            const text = (n.message?.content?.parts || [])
+              .filter((p): p is string => typeof p === 'string')
+              .join('\n')
+              .trim();
+            if (text) {
+              turns.push({ role: roleStr === 'user' ? 'input' : 'output', text });
+            }
+          });
+        if (turns.length > 0) return turns;
+      }
+
       const arr = Array.isArray(parsed)
         ? parsed
+        : Array.isArray(parsed.chat_messages)
+        ? parsed.chat_messages
         : Array.isArray(parsed.messages)
         ? parsed.messages
         : Array.isArray(parsed.conversation)
         ? parsed.conversation
         : null;
       if (arr) {
-        const turns: AiChatTurn[] = [];
         for (const item of arr) {
-          if (item && typeof item.content === 'string') {
-            const roleStr = String(item.role || '').toLowerCase();
+          if (!item || typeof item !== 'object') continue;
+          const textVal =
+            typeof item.content === 'string'
+              ? item.content
+              : typeof item.text === 'string'
+              ? item.text
+              : Array.isArray(item.content)
+              ? item.content
+                  .map((p: { text?: string }) => (typeof p === 'string' ? p : p?.text || ''))
+                  .join('\n')
+              : '';
+          if (textVal.trim()) {
+            const roleStr = String(item.role || item.sender || '').toLowerCase();
             turns.push({
-              role: roleStr.includes('user') || roleStr.includes('human') || roleStr.includes('input') ? 'input' : 'output',
-              text: item.content.trim(),
+              role:
+                roleStr.includes('user') || roleStr.includes('human') || roleStr.includes('input')
+                  ? 'input'
+                  : 'output',
+              text: textVal.trim(),
             });
           }
         }
@@ -174,8 +212,17 @@ export function detectAndParseAiChat(
   };
 }
 
+function localDateIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function yamlQuote(val: string): string {
+  return JSON.stringify(val);
+}
+
 export function formatAiChatAsMarkdown(chat: DetectedAiChat, course = 'AI Research'): string {
-  const date = new Date().toISOString().slice(0, 10);
+  const date = localDateIso();
   const tagSlug = chat.app.toLowerCase().replace(/\s+/g, '-');
 
   const body = chat.turns
@@ -190,9 +237,9 @@ export function formatAiChatAsMarkdown(chat: DetectedAiChat, course = 'AI Resear
     .join('\n\n');
 
   return `---
-title: ${chat.suggestedTitle}
-course: ${course}
-source: ${chat.app}
+title: ${yamlQuote(chat.suggestedTitle)}
+course: ${yamlQuote(course)}
+source: ${yamlQuote(chat.app)}
 date: ${date}
 tags: [ai-chat, ${tagSlug}, study]
 ---
@@ -200,7 +247,7 @@ tags: [ai-chat, ${tagSlug}, study]
 # ${chat.suggestedTitle}
 
 > [!NOTE] Captured from ${chat.app}
-> Saved on ${date}${chat.sourceUrl ? ` · [Original Thread](${chat.sourceUrl})` : ''} · Linked to [[Semester Study Plan & Deadlines]]
+> Saved on ${date}${chat.sourceUrl ? ` · [Original Thread](${chat.sourceUrl})` : ''}
 
 ${body}
 
@@ -212,7 +259,7 @@ ${body}
 }
 
 export function formatAiChatAsAppendBlock(chat: DetectedAiChat): string {
-  const header = `\n\n---\n\n## Captured ${chat.app} Exchange (${new Date().toLocaleDateString()})\n\n`;
+  const header = `\n\n---\n\n## Captured ${chat.app} Exchange (${localDateIso()})\n\n`;
   const turns = chat.turns
     .map((t) =>
       t.role === 'input'

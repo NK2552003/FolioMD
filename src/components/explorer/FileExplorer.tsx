@@ -54,7 +54,7 @@ interface FileExplorerProps {
   onImportFiles: (files: FileList | File[]) => void;
   onExportZip: () => void;
   onOpenTemplates: () => void;
-  onOpenDatabases: () => void;
+  onOpenDatabases: (dbId?: string) => void;
 }
 
 export const FileExplorer: React.FC<FileExplorerProps> = ({
@@ -346,7 +346,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
       />
 
       {/* Mobile: Stacked Toast-Deck Header | Desktop (sm+): Suspended Bulletin Sub-Header */}
-      <div className="pt-[3.35rem] sm:pt-[3.75rem] px-3 pb-2.5 space-y-2.5 shrink-0">
+      <div className="safe-pt-sub px-3 pb-2.5 space-y-2.5 shrink-0">
         <div className="mx-2 lg:mx-0">
           <HangingRopes />
           <div className="pt-2.5 pb-1.5 sm:py-1.5 px-3 rounded-b-[22px] rounded-t-2xl sm:rounded-2xl floating-toast-layer-2 flex items-center justify-between gap-2">
@@ -503,7 +503,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
       </div>
 
       {/* Scrollable Tree — Scrolls seamlessly underneath floating mobile dock */}
-      <div className="flex-1 overflow-y-auto p-2 pb-32 lg:pb-4 space-y-1">
+      <div className="flex-1 overflow-y-auto p-2 safe-pb-content space-y-1">
         {filterMode === 'trash' ? (
           <div className="space-y-2 p-1">
             {trashedFiles.length === 0 ? (
@@ -579,7 +579,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                   </span>
                   <button
                     type="button"
-                    onClick={onOpenDatabases}
+                    onClick={() => onOpenDatabases()}
                     className="text-[#1D4ED8] dark:text-[#60A5FA] hover:underline"
                   >
                     Open
@@ -589,7 +589,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                   <button
                     key={db.id}
                     type="button"
-                    onClick={onOpenDatabases}
+                    onClick={() => onOpenDatabases(db.id)}
                     className="w-full flex items-center justify-between gap-2 min-h-[38px] px-3 py-1 rounded-xl text-left text-xs font-medium text-[#0F172A] dark:text-[#E2E8F0] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] transition-colors"
                   >
                     <span className="flex items-center gap-2 min-w-0">
@@ -632,7 +632,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                       </span>
                     </div>
                     <div
-                      className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="flex items-center gap-0.5 opacity-90 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button

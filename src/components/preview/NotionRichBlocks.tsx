@@ -19,6 +19,13 @@ import type {
   SyncedBlock,
 } from '../../types/vault';
 import { resolveCellValue } from '../../utils/notionFormula';
+import {
+  isNativeAndroid,
+  openSafeExternalUrl,
+  requestNotificationPermission,
+  sanitizeExternalUrl,
+  showSafeNotification,
+} from '../../utils/nativeBridge';
 import { CustomCheckbox } from '../ui/FormControls';
 
 /* -------------------------------------------------------------------------- */
@@ -391,6 +398,8 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
 
   // PDF
   if (k === 'pdf' || /\.pdf(\?.*)?$/i.test(trimmed) || asset?.mimeType === 'application/pdf') {
+    const safePdfHref = asset ? finalSrc : sanitizeExternalUrl(finalSrc);
+    const nativeAndroid = isNativeAndroid();
     return (
       <div className="my-5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] overflow-hidden">
         <div className="px-3.5 py-2 border-b border-[#E2E8F0] dark:border-[#232832] flex items-center justify-between gap-2 text-xs">
@@ -398,21 +407,49 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
             <FileText className="w-3.5 h-3.5 text-[#B91C1C] dark:text-[#F87171] shrink-0" />
             <span className="truncate">{asset?.name || 'Embedded PDF Document'}</span>
           </div>
-          <a
-            href={finalSrc}
-            target="_blank"
-            rel="noopener noreferrer"
-            download={asset?.name}
-            className="text-[11px] font-semibold text-[#1D4ED8] dark:text-[#60A5FA] hover:underline shrink-0"
-          >
-            Open PDF
-          </a>
+          {safePdfHref && (
+            <a
+              href={safePdfHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              download={asset?.name}
+              onClick={(e) => {
+                if (!asset && nativeAndroid) {
+                  e.preventDefault();
+                  void openSafeExternalUrl(safePdfHref);
+                }
+              }}
+              className="text-[11px] font-semibold text-[#1D4ED8] dark:text-[#60A5FA] hover:underline shrink-0"
+            >
+              Open PDF
+            </a>
+          )}
         </div>
-        <iframe
-          src={finalSrc}
-          title={asset?.name || 'Embedded PDF'}
-          className="w-full h-[420px] bg-white"
-        />
+        {nativeAndroid || !safePdfHref ? (
+          <div className="p-5 text-center space-y-2.5">
+            <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
+              {safePdfHref
+                ? 'Inline PDF previews are opened in Android’s native PDF viewer.'
+                : 'Invalid or unsupported PDF URL.'}
+            </p>
+            {safePdfHref && !asset && (
+              <button
+                type="button"
+                onClick={() => void openSafeExternalUrl(safePdfHref)}
+                className="inline-flex items-center gap-1.5 px-4 h-10 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open PDF Externally</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <iframe
+            src={safePdfHref}
+            title={asset?.name || 'Embedded PDF'}
+            className="w-full h-[420px] bg-white"
+          />
+        )}
       </div>
     );
   }
@@ -420,11 +457,13 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
   // YouTube
   const ytUrl = toYouTubeEmbedUrl(trimmed);
   if (k === 'youtube' || ytUrl) {
+    const safeYt = ytUrl || sanitizeExternalUrl(trimmed);
+    if (!safeYt) return null;
     return (
       <div className="my-5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] overflow-hidden">
         <div className="aspect-video w-full bg-black">
           <iframe
-            src={ytUrl || trimmed}
+            src={safeYt}
             title="YouTube video embed"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
@@ -436,21 +475,35 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
   }
 
   // Figma / Generic Iframe
+  const safeUrl = sanitizeExternalUrl(trimmed);
+  if (!safeUrl) {
+    return (
+      <div className="my-4 px-4 py-3 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] text-xs text-[#64748B]">
+        Blocked unsafe embed URL
+      </div>
+    );
+  }
   const embedSrc =
-    k === 'figma' || trimmed.includes('figma.com')
-      ? trimmed.includes('figma.com/embed')
-        ? trimmed
-        : `https://www.figma.com/embed?embed_host=foliomd&url=${encodeURIComponent(trimmed)}`
-      : trimmed;
+    k === 'figma' || safeUrl.includes('figma.com')
+      ? safeUrl.includes('figma.com/embed')
+        ? safeUrl
+        : `https://www.figma.com/embed?embed_host=foliomd&url=${encodeURIComponent(safeUrl)}`
+      : safeUrl;
 
   return (
     <div className="my-5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] overflow-hidden">
       <div className="px-3.5 py-2 border-b border-[#E2E8F0] dark:border-[#232832] flex items-center justify-between gap-2 text-xs">
-        <span className="font-mono text-[#64748B] truncate">{trimmed}</span>
+        <span className="font-mono text-[#64748B] truncate">{safeUrl}</span>
         <a
-          href={trimmed}
+          href={safeUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={(e) => {
+            if (isNativeAndroid()) {
+              e.preventDefault();
+              void openSafeExternalUrl(safeUrl);
+            }
+          }}
           className="text-[#1D4ED8] dark:text-[#60A5FA] hover:underline inline-flex items-center gap-1 shrink-0"
         >
           <span>Open</span>
@@ -460,7 +513,7 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
       <iframe
         src={embedSrc}
         title="Embedded interactive frame"
-        sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+        sandbox="allow-scripts allow-popups allow-forms"
         className="w-full h-[380px] bg-white border-0"
       />
     </div>
@@ -471,8 +524,11 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
 /* 4. Inline @Mention & Date Reminder Chip                                    */
 /* -------------------------------------------------------------------------- */
 export function formatRelativeDateBadge(isoDate: string): { label: string; urgent: boolean } {
-  const today = new Date().toISOString().slice(0, 10);
-  const tmrw = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const now = new Date();
+  const toLocalIso = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = toLocalIso(now);
+  const tmrw = toLocalIso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
   if (isoDate === today) return { label: 'Today', urgent: true };
   if (isoDate === tmrw) return { label: 'Tomorrow', urgent: false };
   if (isoDate < today) return { label: `Overdue · ${isoDate}`, urgent: true };
@@ -485,14 +541,13 @@ export const InlineReminderChip: React.FC<{
   label?: string;
 }> = ({ date, time, label }) => {
   const rel = formatRelativeDateBadge(date);
-  const triggerNotification = () => {
-    if ('Notification' in window) {
-      if (Notification.permission === 'granted') {
-        new Notification('FolioMD Reminder', {
-          body: `${label || 'Scheduled Reminder'} — ${rel.label}${time ? ` at ${time}` : ''}`,
-        });
-      } else if (Notification.permission !== 'denied') {
-        Notification.requestPermission();
+  const triggerNotification = async () => {
+    const body = `${label || 'Scheduled Reminder'} — ${rel.label}${time ? ` at ${time}` : ''}`;
+    const shown = await showSafeNotification('FolioMD Reminder', body);
+    if (!shown) {
+      const status = await requestNotificationPermission();
+      if (status === 'granted') {
+        await showSafeNotification('FolioMD Reminder', body);
       }
     }
   };

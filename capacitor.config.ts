@@ -6,8 +6,16 @@ const config = {
     androidScheme: 'https',
   },
   android: {
-    allowMixedContent: true,
+    allowMixedContent: false,
     backgroundColor: '#0B0D10',
+    captureInput: true,
+  },
+  plugins: {
+    SystemBars: {
+      insetsHandling: 'css',
+      style: 'DEFAULT',
+      initialViewportFitValueHint: 'cover',
+    },
   },
 };
 

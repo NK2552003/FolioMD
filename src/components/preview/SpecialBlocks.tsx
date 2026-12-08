@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import hljs from 'highlight.js';
 import { Check, ChevronDown, ChevronRight, Copy, Eye, EyeOff, FileText, Folder, RotateCw } from 'lucide-react';
+import { copyTextSafely } from '../../utils/nativeBridge';
 
 export const CodeBlock: React.FC<{
   code: string;
@@ -29,9 +30,11 @@ export const CodeBlock: React.FC<{
   const lines = useMemo(() => code.split('\n'), [code]);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+    const ok = await copyTextSafely(code);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    }
   };
 
   return (

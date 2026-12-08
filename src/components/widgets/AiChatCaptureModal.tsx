@@ -18,7 +18,7 @@ import { detectAndParseAiChat } from '../../utils/aiChatDetector';
 const SAMPLE_AI_CHATS: Array<{ app: DetectedAiAppName; raw: string; url: string }> = [
   {
     app: 'Gemini',
-    url: 'https://gemini.google.com/app/sample-fft',
+    url: '',
     raw: `You: Explain the time complexity of the Cooley-Tukey FFT algorithm compared to naive DFT and include the recurrence relation.
 
 Gemini: The naive Discrete Fourier Transform (DFT) computes $N$ outputs, each requiring $N$ complex multiplications, yielding $O(N^2)$ time complexity.
@@ -33,7 +33,7 @@ Key advantages for signal processing:
   },
   {
     app: 'ChatGPT',
-    url: 'https://chatgpt.com/share/sample-rb-tree',
+    url: '',
     raw: `You said: What are the 5 invariants of a Red-Black Tree and why do they guarantee O(log n) height?
 
 ChatGPT said: Every Red-Black Tree maintains 5 structural invariants:
@@ -47,7 +47,7 @@ Because no path can have consecutive Red nodes, the longest path is at most $2 \
   },
   {
     app: 'Claude',
-    url: 'https://claude.ai/chat/sample-bayesian',
+    url: '',
     raw: `Human: Contrast frequentist confidence intervals with Bayesian credible intervals in one clear summary.
 
 Claude: A 95% frequentist confidence interval means that if you repeated the sampling procedure infinitely many times, 95% of the constructed intervals would contain the fixed true parameter $\\theta$.
@@ -81,7 +81,7 @@ export const AiChatSuggestionBanner: React.FC<AiChatSuggestionBannerProps> = ({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -14, scale: 0.97 }}
           transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-          className="fixed top-[3.75rem] left-1/2 -translate-x-1/2 z-50 w-[min(calc(100%-2rem),520px)] rounded-2xl floating-capsule p-4"
+          className="fixed safe-top-toast left-1/2 -translate-x-1/2 z-50 w-[min(calc(100%-2rem),520px)] rounded-2xl floating-capsule p-4"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0">
@@ -168,6 +168,7 @@ export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
   const [rawInput, setRawInput] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
   const [customTitle, setCustomTitle] = useState('');
+  const [titleEditedManually, setTitleEditedManually] = useState(false);
   const [course, setCourse] = useState('AI Research');
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -177,11 +178,25 @@ export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
       setRawInput(initialChat.rawText);
       setSourceUrl(initialChat.sourceUrl || '');
       setCustomTitle(initialChat.suggestedTitle);
+      setTitleEditedManually(false);
       setScanMsg(`Auto-detected conversation from ${initialChat.app}`);
     } else if (open && !initialChat) {
+      setRawInput('');
+      setSourceUrl('');
+      setCustomTitle('');
+      setTitleEditedManually(false);
       setScanMsg(null);
     }
   }, [open, initialChat]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   const parsedChat = useMemo(() => {
     if (!rawInput.trim()) return null;
@@ -189,10 +204,10 @@ export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
   }, [rawInput, customTitle, sourceUrl]);
 
   useEffect(() => {
-    if (parsedChat && !customTitle) {
+    if (parsedChat && !titleEditedManually && !customTitle) {
       setCustomTitle(parsedChat.suggestedTitle);
     }
-  }, [parsedChat, customTitle]);
+  }, [parsedChat, titleEditedManually, customTitle]);
 
   const handleScanClipboard = async () => {
     setScanMsg(null);
@@ -244,7 +259,7 @@ export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center safe-inset-modal"
         >
           <motion.div
             initial={{ opacity: 0, y: 16, scale: 0.97 }}
@@ -252,7 +267,7 @@ export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
             exit={{ opacity: 0, y: 12, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 380, damping: 30 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-[88vh] flex flex-col rounded-3xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-2xl overflow-hidden"
+            className="w-full max-w-2xl max-h-[calc(100dvh-2rem-var(--sat)-var(--sab))] flex flex-col rounded-3xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-2xl overflow-hidden"
           >
             {/* Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] dark:border-[#232832] shrink-0">
@@ -304,7 +319,7 @@ export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".json,.txt,.md"
+                  accept="application/json,text/plain,text/markdown,.json,.txt,.md"
                   className="hidden"
                   onChange={(e) => void handleImportFile(e)}
                 />
@@ -322,6 +337,7 @@ export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
                           setRawInput(s.raw);
                           setSourceUrl(s.url);
                           setCustomTitle('');
+                          setTitleEditedManually(false);
                           setScanMsg(`Loaded sample ${s.app} thread`);
                         }}
                         className="w-full h-9 px-2 rounded-lg text-xs font-medium text-[#475569] dark:text-[#CBD5E1] hover:bg-white dark:hover:bg-[#13161B] hover:text-[#1D4ED8] dark:hover:text-[#60A5FA] transition-colors truncate"
@@ -365,7 +381,10 @@ export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
                       <input
                         type="text"
                         value={customTitle}
-                        onChange={(e) => setCustomTitle(e.target.value)}
+                        onChange={(e) => {
+                          setTitleEditedManually(true);
+                          setCustomTitle(e.target.value);
+                        }}
                         className="w-full h-11 px-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#232832] bg-white dark:bg-[#0B0D10] text-xs text-[#0F172A] dark:text-[#F1F5F9] focus:outline-none focus:border-[#1D4ED8]"
                       />
                     </div>

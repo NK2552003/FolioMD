@@ -156,13 +156,25 @@ function evalNode(raw: string): string | number | boolean {
   const s = raw.trim();
   if (!s) return '';
 
-  // Strip enclosing parentheses if they wrap the entire expression
+  // Strip enclosing parentheses if they wrap the entire expression (respecting quotes)
   if (s.startsWith('(') && s.endsWith(')')) {
     let depth = 0;
     let wrapsAll = true;
+    let inQ = false;
+    let qC = '';
     for (let i = 0; i < s.length - 1; i++) {
-      if (s[i] === '(') depth++;
-      else if (s[i] === ')') depth--;
+      const c = s[i];
+      if (inQ) {
+        if (c === qC && s[i - 1] !== '\\') inQ = false;
+        continue;
+      }
+      if (c === '"' || c === "'") {
+        inQ = true;
+        qC = c;
+        continue;
+      }
+      if (c === '(') depth++;
+      else if (c === ')') depth--;
       if (depth === 0) {
         wrapsAll = false;
         break;
@@ -282,6 +294,8 @@ function evalNode(raw: string): string | number | boolean {
           const leftRaw = s.slice(0, i - op.length + 1).trim();
           const rightRaw = s.slice(i + 1).trim();
           if (!leftRaw || !rightRaw) continue;
+          // Skip unary +/- immediately following another operator (e.g. `10 + -5`)
+          if ((op === '+' || op === '-') && /[+\-*/=<>!]$/.test(leftRaw)) continue;
           const L = evalNode(leftRaw);
           const R = evalNode(rightRaw);
           switch (op) {
