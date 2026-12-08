@@ -1,0 +1,21 @@
+name: Documentation / Template Improvement
+description: Report unclear docs, missing setup instructions, or suggest improvements to starter templates.
+title: "[Docs]: "
+labels: ["documentation"]
+body:
+  - type: textarea
+    id: location
+    attributes:
+      label: What documentation needs improvement?
+      description: Mention the file, section, or in-app guide (e.g., README.md, CONTRIBUTING.md, Android APK build steps).
+      placeholder: "e.g., CONTRIBUTING.md - Local Android APK build section"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Details & suggested changes
+      description: Explain what is missing, outdated, or confusing, and how it could be improved.
+    validations:
+      required: true

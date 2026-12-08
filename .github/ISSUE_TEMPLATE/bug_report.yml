@@ -1,0 +1,98 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in FolioMD (web, PWA, or Android APK).
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug in **FolioMD**! Please fill out the fields below so we can reproduce and fix it quickly.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+      placeholder: Describe what went wrong...
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps to trigger the issue.
+      placeholder: |
+        1. Open FolioMD
+        2. Create a note with ...
+        3. Click ...
+        4. Observe error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Markdown Editor / Notion-style Block Editor
+        - Live Preview / 100+ Syntax (KaTeX, Mermaid, Code)
+        - Knowledge Graph
+        - Notion Databases & Formulas
+        - Student Toolkit (Pomodoro, Timeline, Pedometer)
+        - File Explorer & Offline Vault Storage
+        - Export (PDF / HTML / Markdown / ZIP)
+        - PWA / Offline Mode
+        - Android APK (Capacitor)
+        - CI/CD & Build
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Web (Desktop Browser)
+        - Web (Mobile Browser / PWA)
+        - Android APK
+        - Local Development
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version / Release tag
+      description: Release version (e.g., v1.0.0) or commit SHA if running from source.
+      placeholder: v1.0.0
+
+  - type: input
+    id: environment
+    attributes:
+      label: Browser / OS / Android version
+      placeholder: "e.g., Chrome 131 on macOS 15 / Android 15 (Pixel 9)"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots, logs, or sample Markdown
+      description: Paste console errors, stack traces, or minimal Markdown that reproduces the bug.
+      render: markdown
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-submission checklist
+      options:
+        - label: I have searched existing issues to make sure this bug hasn't already been reported.
+          required: true

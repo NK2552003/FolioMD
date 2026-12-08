@@ -1,0 +1,64 @@
+name: Feature Request
+description: Suggest a new feature, syntax block, student tool, or enhancement for FolioMD.
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to make **FolioMD** even better? Share the details below!
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: Describe the workflow gap or problem this feature would solve.
+      placeholder: "As a student/writer using FolioMD, I want to..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you envision this feature working.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area of FolioMD
+      options:
+        - Markdown Editor / Notion-style Block Editor
+        - Live Preview / Syntax & Diagrams
+        - Knowledge Graph
+        - Notion Databases & Formulas
+        - Student Toolkit (Pomodoro, Timeline, Pedometer)
+        - File Explorer & Vault Management
+        - Export & Sync
+        - PWA / Android Native Capabilities
+        - Themes & UI/UX
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workarounds or alternative approaches you've tried or considered.
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context or mockups
+      description: Add screenshots, wireframes, or links to similar features.
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I would be interested in submitting a pull request for this feature.
+          required: false
