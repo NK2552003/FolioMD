@@ -7,9 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v1.1.1] - 2026-12-08
+
 ### Fixed
 
 - **Preview & Layout Rendering Gaps**: Eliminated excess top/bottom whitespace and overlap gaps across Preview, Blocks, Editor, Export PDF Preview, Knowledge Graph, Settings, Databases, Timeline, and Study views (calibrated exact safe-area top offsets for all header/ribbon/tab layers & editor overlays, removed double top padding, compacted mobile `NotionPageHeader` actions into a single strip, removed excess `.katex-display` card margins, stripped blank-line gaps in note transclusions/callouts/blockquotes and first/last markdown blocks, removed redundant nested margins in `NotionBlockEditor`, and removed mobile dock bottom padding inside `ExportNoteModal`), and fixed broken inline wrapping/centering on multi-word wikilinks (`[[Note#Section]]`), relative `.md` links, `@[Page]` mentions, citations, tags, `<mark>`/`<kbd>`, reminder/date chips, and frontmatter tag rows.
+
+### Changed
+
+- improve layout and spacing in NotionBlockEditor, NotionPageHeader, and MarkdownPreview components ([a593ef1](https://github.com/NK2552003/FolioMD/commit/a593ef127a7a605a9a88cbfcfaa4a7a36d2bab06))
 
 ## [v1.1.0] - 2026-12-08
 
@@ -39,5 +45,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added strict URL protocol sanitization (`http:`, `https:`, `mailto:`, `tel:`) across Markdown links, bookmarks, database URL cells, and rich media embeds, and escaped raw KaTeX fallback output with `trust: false`.
 - Removed `allow-same-origin` from untrusted embedded iframes and set `allowMixedContent: false` in `capacitor.config.ts`.
 
-[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.1.1...HEAD
+[v1.1.1]: https://github.com/NK2552003/FolioMD/compare/v1.1.0...v1.1.1
 [v1.1.0]: https://github.com/NK2552003/FolioMD/compare/v1.0.0...v1.1.0
