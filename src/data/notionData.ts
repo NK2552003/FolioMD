@@ -1,0 +1,331 @@
+import type { NotionDatabase, SyncedBlock } from '../types/vault';
+
+export const INITIAL_SYNCED_BLOCKS: Record<string, SyncedBlock> = {
+  'sync-study-checklist': {
+    id: 'sync-study-checklist',
+    title: 'Weekly Study Ritual (Synced)',
+    content: `- [ ] Review spaced-repetition flashcards for 15 minutes\n- [ ] Summarize key theorems in your own words\n- [ ] Check upcoming deadlines in Course Tracker`,
+    updatedAt: Date.now() - 3600000 * 2,
+  },
+  'sync-exam-rules': {
+    id: 'sync-exam-rules',
+    title: 'Finals Week Policy & Reminders (Synced)',
+    content: `> [!IMPORTANT] Exam Week Guidelines\n> Bring student ID, non-programmable calculator, and review sheet. Final submissions lock at 11:59 PM on the due date.`,
+    updatedAt: Date.now() - 86400000,
+  },
+};
+
+export interface CoverPreset {
+  id: string;
+  label: string;
+  lightBg: string;
+  darkBg: string;
+  pattern?: 'dots' | 'grid' | 'lines' | 'none';
+}
+
+export const COVER_PRESETS: CoverPreset[] = [
+  {
+    id: 'cobalt-grid',
+    label: 'Cobalt Blueprint',
+    lightBg: '#DBEAFE',
+    darkBg: '#172554',
+    pattern: 'grid',
+  },
+  {
+    id: 'ink-dots',
+    label: 'Paper & Ink Dots',
+    lightBg: '#F1F5F9',
+    darkBg: '#1A1F27',
+    pattern: 'dots',
+  },
+  {
+    id: 'sage-lines',
+    label: 'Botanical Ruled',
+    lightBg: '#DCFCE7',
+    darkBg: '#142E22',
+    pattern: 'lines',
+  },
+  {
+    id: 'amber-paper',
+    label: 'Warm Parchment',
+    lightBg: '#FEF3C7',
+    darkBg: '#342510',
+    pattern: 'dots',
+  },
+  {
+    id: 'slate-solid',
+    label: 'Archival Slate',
+    lightBg: '#E2E8F0',
+    darkBg: '#1E2430',
+    pattern: 'none',
+  },
+  {
+    id: 'crimson-ink',
+    label: 'Editorial Clay',
+    lightBg: '#FEE2E2',
+    darkBg: '#3A171C',
+    pattern: 'lines',
+  },
+];
+
+export const PAGE_ICON_PRESETS = [
+  '📝',
+  '📚',
+  '🧠',
+  '⚡',
+  '🎯',
+  '🔬',
+  '💻',
+  '📐',
+  '📊',
+  '🗂️',
+  '📌',
+  '🔥',
+  '🌿',
+  '🏛️',
+  '⭐',
+  '🚀',
+  '🧪',
+  '📖',
+  '🗓️',
+  '💡',
+];
+
+export const INITIAL_DATABASES: NotionDatabase[] = [
+  {
+    id: 'db-courses',
+    name: 'Course & Assignment Tracker',
+    icon: '🎓',
+    description:
+      'Manage coursework with Relations, Rollups, Formulas, Filters, Multi-Sort, Templates, and 6 Notion views.',
+    defaultView: 'table',
+    groupByColumnId: 'col-status',
+    createdAt: Date.now() - 86400000 * 6,
+    views: [
+      { id: 'v-all', name: 'All Coursework', type: 'table' },
+      { id: 'v-board', name: 'Status Board', type: 'board', groupByColumnId: 'col-status' },
+      { id: 'v-cal', name: 'Due Calendar', type: 'calendar' },
+      { id: 'v-gantt', name: 'Gantt Timeline', type: 'timeline' },
+      { id: 'v-gallery', name: 'Card Gallery', type: 'gallery' },
+      { id: 'v-list', name: 'Compact List', type: 'list' },
+    ],
+    templates: [
+      {
+        id: 'tpl-pset',
+        name: 'Problem Set',
+        icon: '📐',
+        cover: 'cobalt-grid',
+        defaultCells: {
+          'col-course': 'CS301',
+          'col-status': 'Not Started',
+          'col-priority': 'High',
+          'col-hours': '4',
+          'col-done': 'false',
+        },
+        defaultBody: `## Problem Set Checklist\n- [ ] Read problem statements carefully\n- [ ] Draft proofs & complexity bounds\n- [ ] Verify edge cases before submission\n`,
+      },
+      {
+        id: 'tpl-lab',
+        name: 'Lab Report',
+        icon: '🔬',
+        cover: 'sage-lines',
+        defaultCells: {
+          'col-course': 'PHYS102',
+          'col-status': 'Not Started',
+          'col-priority': 'Medium',
+          'col-hours': '5',
+          'col-done': 'false',
+        },
+        defaultBody: `## Lab Deliverable Notes\n- Apparatus calibration verified\n- Uncertainty propagation equations checked\n`,
+      },
+    ],
+    columns: [
+      { id: 'col-course', name: 'Course', type: 'select', options: ['CS301', 'MATH204', 'PHYS102', 'Capstone'] },
+      { id: 'col-status', name: 'Status', type: 'status', options: ['Not Started', 'In Progress', 'In Review', 'Done'] },
+      { id: 'col-priority', name: 'Priority', type: 'priority', options: ['High', 'Medium', 'Low'] },
+      { id: 'col-due', name: 'Due Date', type: 'date' },
+      { id: 'col-hours', name: 'Est. Hours', type: 'number' },
+      {
+        id: 'col-effort',
+        name: 'Effort Formula',
+        type: 'formula',
+        formulaExpression: 'if({Submitted} == "true", "Complete", concat(round({Est. Hours} * 60), "m"))',
+      },
+      {
+        id: 'col-readings',
+        name: 'Readings (Rel)',
+        type: 'relation',
+        relationDatabaseId: 'db-reading',
+      },
+      {
+        id: 'col-reading-count',
+        name: 'Refs (Rollup)',
+        type: 'rollup',
+        rollupRelationColumnId: 'col-readings',
+        rollupTargetColumnId: '__title__',
+        rollupAggregation: 'count',
+      },
+      { id: 'col-note', name: 'Linked Note', type: 'note' },
+      { id: 'col-done', name: 'Submitted', type: 'checkbox' },
+    ],
+    rows: [
+      {
+        id: 'row-c1',
+        title: 'AVL & Red-Black Tree Implementation',
+        icon: '🌳',
+        cover: 'cobalt-grid',
+        createdAt: Date.now() - 86400000 * 5,
+        body: `## Implementation Plan\n- Implement single & double rotations (LL, RR, LR, RL)\n- Verify $O(\\log n)$ worst-case lookup on 100k keys\n- Compare insertion rebalancing steps vs Red-Black trees`,
+        cells: {
+          'col-course': 'CS301',
+          'col-status': 'In Progress',
+          'col-priority': 'High',
+          'col-due': '2026-12-14',
+          'col-hours': '6',
+          'col-readings': 'row-r2',
+          'col-note': 'CS301 — Trees & Graph Algorithms',
+          'col-done': 'false',
+        },
+      },
+      {
+        id: 'row-c2',
+        title: 'Spectral Theorem & Eigenvalue Proofs',
+        icon: '📐',
+        cover: 'ink-dots',
+        createdAt: Date.now() - 86400000 * 4,
+        body: `## Proof Notes\n- Show eigenvectors for distinct eigenvalues of symmetric matrices are orthogonal\n- Review Axler Ch. 7 inner product spaces`,
+        cells: {
+          'col-course': 'MATH204',
+          'col-status': 'In Review',
+          'col-priority': 'High',
+          'col-due': '2026-12-16',
+          'col-hours': '4',
+          'col-readings': 'row-r3',
+          'col-note': 'MATH204 — Linear Algebra & Eigenvalues',
+          'col-done': 'false',
+        },
+      },
+      {
+        id: 'row-c3',
+        title: 'Optics & Interference Lab Report',
+        icon: '🔬',
+        cover: 'sage-lines',
+        createdAt: Date.now() - 86400000 * 3,
+        body: `## Experiment Summary\n- Measure fringe spacing for double-slit diffraction\n- Compute wavelength uncertainty via partial derivatives`,
+        cells: {
+          'col-course': 'PHYS102',
+          'col-status': 'Not Started',
+          'col-priority': 'Medium',
+          'col-due': '2026-12-19',
+          'col-hours': '5',
+          'col-readings': '',
+          'col-note': 'PHYS102 — Lab Data & Error Propagation',
+          'col-done': 'false',
+        },
+      },
+      {
+        id: 'row-c4',
+        title: 'Dynamic Programming Memoization Set',
+        icon: '⚡',
+        cover: 'amber-paper',
+        createdAt: Date.now() - 86400000 * 2,
+        body: `## Completed Deliverables\n- Bottom-up DP table for 0/1 Knapsack and Edit Distance\n- Space optimization reduced from $O(nm)$ to $O(m)$`,
+        cells: {
+          'col-course': 'CS301',
+          'col-status': 'Done',
+          'col-priority': 'Medium',
+          'col-due': '2026-12-06',
+          'col-hours': '3',
+          'col-readings': 'row-r1,row-r2',
+          'col-note': 'CS301 — Dynamic Programming',
+          'col-done': 'true',
+        },
+      },
+    ],
+  },
+  {
+    id: 'db-reading',
+    name: 'Reading & Research Library',
+    icon: '📚',
+    description:
+      'Catalog textbooks, research papers, lecture playlists, and web references linked to your coursework.',
+    defaultView: 'gallery',
+    groupByColumnId: 'col-r-status',
+    createdAt: Date.now() - 86400000 * 4,
+    views: [
+      { id: 'vr-gallery', name: 'Library Gallery', type: 'gallery' },
+      { id: 'vr-table', name: 'Full Catalog', type: 'table' },
+      { id: 'vr-board', name: 'Reading Stage', type: 'board', groupByColumnId: 'col-r-status' },
+      { id: 'vr-list', name: 'Reading List', type: 'list' },
+    ],
+    templates: [
+      {
+        id: 'tpl-paper',
+        name: 'Research Paper',
+        icon: '🧠',
+        cover: 'cobalt-grid',
+        defaultCells: {
+          'col-r-kind': 'Paper',
+          'col-r-status': 'To Read',
+          'col-r-rating': '8',
+        },
+        defaultBody: `## Key Takeaways\n- Research question:\n- Methodology:\n- Limitations:`,
+      },
+    ],
+    columns: [
+      { id: 'col-r-author', name: 'Author / Source', type: 'text' },
+      { id: 'col-r-kind', name: 'Format', type: 'select', options: ['Paper', 'Textbook', 'Article', 'Lecture'] },
+      { id: 'col-r-status', name: 'Stage', type: 'status', options: ['To Read', 'Reading', 'Synthesized', 'Archived'] },
+      { id: 'col-r-rating', name: 'Score /10', type: 'number' },
+      { id: 'col-r-url', name: 'Reference URL', type: 'url' },
+    ],
+    rows: [
+      {
+        id: 'row-r1',
+        title: 'Attention Is All You Need',
+        icon: '🧠',
+        cover: 'cobalt-grid',
+        createdAt: Date.now() - 86400000 * 3,
+        body: `Introduced the Transformer architecture relying entirely on self-attention mechanisms instead of recurrence.`,
+        cells: {
+          'col-r-author': 'Vaswani et al. (2017)',
+          'col-r-kind': 'Paper',
+          'col-r-status': 'Synthesized',
+          'col-r-rating': '10',
+          'col-r-url': 'https://arxiv.org/abs/1706.03762',
+        },
+      },
+      {
+        id: 'row-r2',
+        title: 'Introduction to Algorithms (CLRS)',
+        icon: '📘',
+        cover: 'slate-solid',
+        createdAt: Date.now() - 86400000 * 2,
+        body: `Canonical reference for red-black trees, amortized analysis, dynamic programming, and shortest paths.`,
+        cells: {
+          'col-r-author': 'Cormen, Leiserson, Rivest, Stein',
+          'col-r-kind': 'Textbook',
+          'col-r-status': 'Reading',
+          'col-r-rating': '9',
+          'col-r-url': 'https://mitpress.mit.edu',
+        },
+      },
+      {
+        id: 'row-r3',
+        title: 'Linear Algebra Done Right',
+        icon: '📐',
+        cover: 'amber-paper',
+        createdAt: Date.now() - 86400000,
+        body: `Operator-theoretic approach to eigenvalues, inner product spaces, and the spectral theorem.`,
+        cells: {
+          'col-r-author': 'Sheldon Axler',
+          'col-r-kind': 'Textbook',
+          'col-r-status': 'To Read',
+          'col-r-rating': '9',
+          'col-r-url': 'https://linear.axler.net',
+        },
+      },
+    ],
+  },
+];
+

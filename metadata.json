@@ -1,0 +1,6 @@
+{
+  "name": "FolioMD",
+  "description": "Offline-first Android-ready Markdown studio, 100+ syntax previewer, interactive knowledge graph, and complete student academic workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
