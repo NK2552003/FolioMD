@@ -342,7 +342,7 @@ export interface AppSettings {
 
 export type AppSection = 'editor' | 'explorer' | 'database' | 'graph' | 'timeline' | 'study' | 'settings';
 export type StudySubTab = 'flashcards' | 'pomodoro' | 'pedometer' | 'templates' | 'citations' | 'gpa';
-export type EditorViewMode = 'read' | 'blocks' | 'edit' | 'split';
+export type EditorViewMode = 'live' | 'read' | 'blocks' | 'edit' | 'split';
 
 export interface ReaderPrefs {
   fontSize: number; // 14-22

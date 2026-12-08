@@ -74,6 +74,7 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'notification-badge.png',
         ],
         manifest: {
           id: '/',
@@ -124,6 +125,12 @@ export default defineConfig(() => {
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
+            },
+            {
+              src: '/notification-badge.png',
+              sizes: '96x96',
+              type: 'image/png',
+              purpose: 'monochrome',
             },
           ],
         },

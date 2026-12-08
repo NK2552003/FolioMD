@@ -168,6 +168,7 @@ const M_POLY_108 = [
  * - 'round': circular mask of 'full'
  * - 'foreground': transparent background + white M + blue underline sized for Android adaptive 108dp safe zone
  * - 'maskable': full-bleed dark slate background + safe-zone-inset emblem (for PWA maskable icon)
+ * - 'monochrome': pure #FFFFFF silhouette on transparent background (Android notification status bar & PWA badge)
  */
 function renderFolioIconPng(size, mode = 'full') {
   const rgba = Buffer.alloc(size * size * 4);
@@ -180,6 +181,7 @@ function renderFolioIconPng(size, mode = 'full') {
   const CARD = [19, 22, 27, 255];     // #13161B
   const BORDER = [35, 40, 50, 255];   // #232832
   const WHITE = [241, 245, 249, 255]; // #F1F5F9
+  const PURE_WHITE = [255, 255, 255, 255]; // #FFFFFF (Android monochrome notification mask)
   const BLUE = [59, 130, 246, 255];   // #3B82F6
   const TRANS = [0, 0, 0, 0];
 
@@ -196,48 +198,57 @@ function renderFolioIconPng(size, mode = 'full') {
           const nx = ((px + (sx + 0.5) * invSs) / size) * 108;
 
           let col = TRANS;
-          if (mode === 'round') {
-            const dx = nx - 54;
-            const dy = ny - 54;
-            if (dx * dx + dy * dy > 52.5 * 52.5) {
-              continue;
-            }
-            col = BG;
-          } else if (mode === 'full') {
-            if (!inRoundedRect(nx, ny, 0, 0, 108, 108, 22)) {
-              continue;
-            }
-            col = BG;
-          } else if (mode === 'maskable') {
-            col = BG;
-          }
-
-          // Map coordinate space slightly tighter for adaptive foreground/maskable safe zone
-          const scale = mode === 'foreground' || mode === 'maskable' ? 1.15 : 0.92;
-          const ux = 54 + (nx - 54) * scale;
-          const uy = 54 + (ny - 54) * scale;
-
-          if (mode !== 'foreground') {
-            if (inRoundedRect(ux, uy, 14, 14, 80, 80, 14)) {
-              col = BORDER;
-            }
-            if (inRoundedRect(ux, uy, 16, 16, 76, 76, 12.5)) {
-              col = CARD;
+          if (mode === 'monochrome') {
+            // Optical Material 24dp notification keyline (~14% margin on all sides, pure alpha-only white)
+            const ux = 54 + (nx - 54) * 0.6;
+            const uy = 54.75 + (ny - 54) * 0.6;
+            if (pointInPolygon(ux, uy, M_POLY_108) || inRoundedRect(ux, uy, 31, 73, 46, 5.8, 2.9)) {
+              col = PURE_WHITE;
             }
           } else {
-            // Subtle inner dark badge inside adaptive foreground
-            if (inRoundedRect(ux, uy, 18, 18, 72, 72, 16)) {
-              col = BORDER;
+            if (mode === 'round') {
+              const dx = nx - 54;
+              const dy = ny - 54;
+              if (dx * dx + dy * dy > 52.5 * 52.5) {
+                continue;
+              }
+              col = BG;
+            } else if (mode === 'full') {
+              if (!inRoundedRect(nx, ny, 0, 0, 108, 108, 22)) {
+                continue;
+              }
+              col = BG;
+            } else if (mode === 'maskable') {
+              col = BG;
             }
-            if (inRoundedRect(ux, uy, 20, 20, 68, 68, 14.5)) {
-              col = CARD;
-            }
-          }
 
-          if (pointInPolygon(ux, uy, M_POLY_108)) {
-            col = WHITE;
-          } else if (inRoundedRect(ux, uy, 31, 73, 46, 5.5, 2.2)) {
-            col = BLUE;
+            // Map coordinate space slightly tighter for adaptive foreground/maskable safe zone
+            const scale = mode === 'foreground' || mode === 'maskable' ? 1.15 : 0.92;
+            const ux = 54 + (nx - 54) * scale;
+            const uy = 54 + (ny - 54) * scale;
+
+            if (mode !== 'foreground') {
+              if (inRoundedRect(ux, uy, 14, 14, 80, 80, 14)) {
+                col = BORDER;
+              }
+              if (inRoundedRect(ux, uy, 16, 16, 76, 76, 12.5)) {
+                col = CARD;
+              }
+            } else {
+              // Subtle inner dark badge inside adaptive foreground
+              if (inRoundedRect(ux, uy, 18, 18, 72, 72, 16)) {
+                col = BORDER;
+              }
+              if (inRoundedRect(ux, uy, 20, 20, 68, 68, 14.5)) {
+                col = CARD;
+              }
+            }
+
+            if (pointInPolygon(ux, uy, M_POLY_108)) {
+              col = WHITE;
+            } else if (inRoundedRect(ux, uy, 31, 73, 46, 5.5, 2.2)) {
+              col = BLUE;
+            }
           }
 
           rAcc += col[0] * (col[3] / 255);
@@ -278,7 +289,8 @@ function generatePwaIcons() {
   writeFileEnsureDir(path.join(pubDir, 'pwa-512x512.png'), renderFolioIconPng(512, 'full'));
   writeFileEnsureDir(path.join(pubDir, 'pwa-maskable-512x512.png'), renderFolioIconPng(512, 'maskable'));
   writeFileEnsureDir(path.join(pubDir, 'apple-touch-icon.png'), renderFolioIconPng(180, 'maskable'));
-  console.log('✓ Regenerated crisp PWA & Apple Touch icons in public/');
+  writeFileEnsureDir(path.join(pubDir, 'notification-badge.png'), renderFolioIconPng(96, 'monochrome'));
+  console.log('✓ Regenerated crisp PWA, Apple Touch & monochrome notification badge icons in public/');
 }
 
 if (REFRESH_PWA) {
@@ -362,13 +374,15 @@ const VECTOR_NOTIFICATION_ICON = `<?xml version="1.0" encoding="utf-8"?>
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
-    android:viewportHeight="24">
+    android:viewportHeight="24"
+    android:tint="#FFFFFF">
+    <!-- Pure white alpha-only monochrome status bar silhouette (Material 24dp optical safe area) -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M4,5 H7.6 L12,11.2 L16.4,5 H20 V17 H16.8 V10.1 L12.7,15.6 H11.3 L7.2,10.1 V17 H4 Z" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3.5,3.5 H6.9 L12,10.6 L17.1,3.5 H20.5 V16.4 H17.4 V8.8 L12.7,15.1 H11.3 L6.6,8.8 V16.4 H3.5 Z" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M4,19 H20 V21 H4 Z" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4.5,18.3 H19.5 A1.1,1.1 0 0 1 20.6,19.4 A1.1,1.1 0 0 1 19.5,20.5 H4.5 A1.1,1.1 0 0 1 3.4,19.4 A1.1,1.1 0 0 1 4.5,18.3 Z" />
 </vector>
 `;
 
@@ -398,22 +412,24 @@ writeFileEnsureDir(path.join(resDir, 'drawable', 'splash.xml'), SPLASH_DRAWABLE_
 writeFileEnsureDir(path.join(resDir, 'mipmap-anydpi-v26', 'ic_launcher.xml'), ADAPTIVE_ICON_XML);
 writeFileEnsureDir(path.join(resDir, 'mipmap-anydpi-v26', 'ic_launcher_round.xml'), ADAPTIVE_ICON_XML);
 
-// 3C. Generate crisp raster mipmap PNGs across ALL Android density buckets (legacy & OEM launchers)
+// 3C. Generate crisp raster mipmap PNGs & monochrome status-bar notification PNGs across ALL Android density buckets
 const MIPMAP_DENSITIES = [
-  { bucket: 'mipmap-mdpi', launcher: 48, fg: 108 },
-  { bucket: 'mipmap-hdpi', launcher: 72, fg: 162 },
-  { bucket: 'mipmap-xhdpi', launcher: 96, fg: 216 },
-  { bucket: 'mipmap-xxhdpi', launcher: 144, fg: 324 },
-  { bucket: 'mipmap-xxxhdpi', launcher: 192, fg: 432 },
+  { bucket: 'mipmap-mdpi', drawableBucket: 'drawable-mdpi', launcher: 48, fg: 108, stat: 24 },
+  { bucket: 'mipmap-hdpi', drawableBucket: 'drawable-hdpi', launcher: 72, fg: 162, stat: 36 },
+  { bucket: 'mipmap-xhdpi', drawableBucket: 'drawable-xhdpi', launcher: 96, fg: 216, stat: 48 },
+  { bucket: 'mipmap-xxhdpi', drawableBucket: 'drawable-xxhdpi', launcher: 144, fg: 324, stat: 72 },
+  { bucket: 'mipmap-xxxhdpi', drawableBucket: 'drawable-xxxhdpi', launcher: 192, fg: 432, stat: 96 },
 ];
 
-for (const { bucket, launcher, fg } of MIPMAP_DENSITIES) {
+for (const { bucket, drawableBucket, launcher, fg, stat } of MIPMAP_DENSITIES) {
   const dir = path.join(resDir, bucket);
   writeFileEnsureDir(path.join(dir, 'ic_launcher.png'), renderFolioIconPng(launcher, 'full'));
   writeFileEnsureDir(path.join(dir, 'ic_launcher_round.png'), renderFolioIconPng(launcher, 'round'));
   writeFileEnsureDir(path.join(dir, 'ic_launcher_foreground.png'), renderFolioIconPng(fg, 'foreground'));
+  // Pure white alpha-only monochrome status-bar notification PNGs (works cleanly across all OEM status bars)
+  writeFileEnsureDir(path.join(resDir, drawableBucket, 'ic_stat_foliomd.png'), renderFolioIconPng(stat, 'monochrome'));
 }
-console.log('✓ Generated FolioMD adaptive vector icons, Android 13 monochrome icon, splash & all mipmap PNGs');
+console.log('✓ Generated FolioMD adaptive vector icons, Android 13 monochrome icon, monochrome status-bar notification icons, splash & all mipmap PNGs');
 
 // 3D. Write colors.xml, ic_launcher_background.xml, and styles.xml (Android 12+ SplashScreen & Edge-to-Edge)
 writeFileEnsureDir(
@@ -549,6 +565,14 @@ const MANIFEST_XML = `<?xml version="1.0" encoding="utf-8"?>
             </intent-filter>
 
         </activity>
+
+        <!-- Default monochrome notification icon & brand tint color -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_foliomd" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/colorPrimary" />
 
 ${buildWidgetManifestReceivers()}
 

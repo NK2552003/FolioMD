@@ -45,6 +45,7 @@ import {
   Table,
   Trash2,
   Unlock,
+  Wand2,
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -65,7 +66,12 @@ import type {
 import { stripExtension } from '../../utils/autoDetect';
 import { MarkdownPreview } from '../preview/MarkdownPreview';
 import { HangingRopes } from '../ui/HangingRopes';
+import { KeyboardEditorBar } from './KeyboardEditorBar';
+import type { LiveInlineEditorHandle } from './LiveInlineEditor';
 
+const LiveInlineEditor = lazy(() =>
+  import('./LiveInlineEditor').then((m) => ({ default: m.LiveInlineEditor }))
+);
 const NotionBlockEditor = lazy(() =>
   import('./NotionBlockEditor').then((m) => ({ default: m.NotionBlockEditor }))
 );
@@ -179,11 +185,16 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   onImportRemoteMarkdownUrl,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const liveEditorRef = useRef<LiveInlineEditorHandle>(null);
+  const sourceUndoRef = useRef<string[]>([]);
+  const sourceRedoRef = useRef<string[]>([]);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const [showInspector, setShowInspector] = useState(false);
   const [showReaderMenu, setShowReaderMenu] = useState(false);
   const [showVersions, setShowVersions] = useState(false);
+  const [insertDrawerOpen, setInsertDrawerOpen] = useState(false);
+  const [activeContextText, setActiveContextText] = useState('');
   const [isDraggingImage, setIsDraggingImage] = useState(false);
 
   // Floating Slash Command, Wikilink/Embed Autocomplete, @ Mention/Reminder, and Multi-Link Picker
@@ -365,8 +376,39 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
     return allFiles.filter((f) => !blocked.has(f.id));
   }, [allFiles, file.id]);
 
+  const pushSourceUndo = (prevContent: string) => {
+    const stack = sourceUndoRef.current;
+    if (stack[stack.length - 1] !== prevContent) {
+      sourceUndoRef.current = [...stack.slice(-39), prevContent];
+      sourceRedoRef.current = [];
+    }
+  };
+
+  const handleSourceUndo = () => {
+    const prev = sourceUndoRef.current.pop();
+    if (prev === undefined) return;
+    sourceRedoRef.current.push(file.content);
+    onChangeContent(prev);
+  };
+
+  const handleSourceRedo = () => {
+    const next = sourceRedoRef.current.pop();
+    if (next === undefined) return;
+    sourceUndoRef.current.push(file.content);
+    onChangeContent(next);
+  };
+
   const insertAtCursor = (snippet: string, wrapBefore?: string, wrapAfter?: string) => {
+    if (viewMode === 'live' && liveEditorRef.current) {
+      if (wrapBefore !== undefined) {
+        liveEditorRef.current.applyInlineFormat(wrapBefore, wrapAfter ?? wrapBefore, snippet);
+      } else {
+        liveEditorRef.current.insertMarkdownBlock(snippet.trim());
+      }
+      return;
+    }
     const el = textareaRef.current;
+    pushSourceUndo(file.content);
     if (!el) {
       onChangeContent(file.content + snippet);
       return;
@@ -413,12 +455,14 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   };
 
   const handleTextareaChange = (val: string) => {
+    pushSourceUndo(file.content);
     onChangeContent(val);
     const el = textareaRef.current;
     if (!el) return;
     const cursor = el.selectionStart;
     const lineStart = val.lastIndexOf('\n', cursor - 1) + 1;
     const linePrefix = val.slice(lineStart, cursor);
+    setActiveContextText(linePrefix);
 
     // Check ![[ embed trigger or [[ wikilink trigger
     const wlMatch = linePrefix.match(/(!?)\[\[([^\]\n]*)$/);
@@ -540,8 +584,12 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   const unlinked = vaultIndex.unlinkedMentions[file.id] || [];
 
   useEffect(() => {
-    if (!showInspector && !multiLinkOpen && !showReaderMenu) return;
+    if (!showInspector && !multiLinkOpen && !showReaderMenu && !insertDrawerOpen) return;
     return registerBackHandler(() => {
+      if (insertDrawerOpen) {
+        setInsertDrawerOpen(false);
+        return true;
+      }
       if (multiLinkOpen) {
         setMultiLinkOpen(false);
         return true;
@@ -556,7 +604,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
       }
       return false;
     });
-  }, [showInspector, multiLinkOpen, showReaderMenu]);
+  }, [showInspector, multiLinkOpen, showReaderMenu, insertDrawerOpen]);
 
   return (
     <div className="relative h-full flex flex-col bg-white dark:bg-[#0B0D10] overflow-hidden">
@@ -570,8 +618,21 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
           className="pointer-events-auto relative z-30 w-full max-w-4xl pt-2.5 pb-1.5 sm:py-1.5 px-2.5 sm:px-3 rounded-b-[22px] rounded-t-2xl sm:rounded-2xl floating-toast-layer-2 flex items-center justify-between gap-2"
         >
-          {/* Left: Equal-Ratio Pill Mode Switcher (Markdown, Notion Blocks, Split, Preview) */}
-          <div className="grid grid-cols-3 md:grid-cols-4 p-0.5 rounded-full bg-[#0F172A]/5 dark:bg-white/6 gap-0.5 shrink-0">
+          {/* Left: Equal-Ratio Pill Mode Switcher (Live Inline, Source Markdown, Blocks, Split, Preview) */}
+          <div className="grid grid-cols-4 md:grid-cols-5 p-0.5 rounded-full bg-[#0F172A]/5 dark:bg-white/6 gap-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onChangeViewMode('live')}
+              className={`w-9 h-8 inline-flex items-center justify-center rounded-full transition-colors ${
+                viewMode === 'live'
+                  ? 'bg-white dark:bg-[#1F2530] text-[#1D4ED8] dark:text-[#60A5FA] shadow-xs'
+                  : 'text-[#475569] dark:text-[#94A3B8]'
+              }`}
+              title="Live Inline Editor (No Markdown Needed — Visual Math, Trees, Graphs & Timelines)"
+              aria-label="Live Inline Editor"
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+            </button>
             <button
               type="button"
               onClick={() => onChangeViewMode('edit')}
@@ -580,7 +641,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
                   ? 'bg-white dark:bg-[#1F2530] text-[#1D4ED8] dark:text-[#60A5FA] shadow-xs'
                   : 'text-[#475569] dark:text-[#94A3B8]'
               }`}
-              title="Edit Markdown"
+              title="Edit Raw Markdown"
               aria-label="Edit Markdown"
             >
               <Pencil className="w-3.5 h-3.5" />
@@ -643,7 +704,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
 
           {/* Right: Clean Borderless Icon-Only Action Controls */}
           <div className="flex items-center gap-0.5 shrink-0 relative">
-          {(viewMode === 'edit' || viewMode === 'split') && (
+          {(viewMode === 'live' || viewMode === 'edit' || viewMode === 'split') && (
             <>
               <button
                 type="button"
@@ -674,14 +735,18 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => {
-                  setSlashOpen((v) => !v);
-                  setSlashQuery('');
+                  setInsertDrawerOpen((v) => !v);
+                  setSlashOpen(false);
                   setWikilinkOpen(false);
                   setMultiLinkOpen(false);
                 }}
-                className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-full hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#1D4ED8] dark:text-[#3B82F6] transition-colors"
-                title="Insert Syntax Block (/)"
-                aria-label="Insert Syntax Block"
+                className={`min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-full transition-colors ${
+                  insertDrawerOpen
+                    ? 'bg-[#1D4ED8]/12 text-[#1D4ED8] dark:bg-[#3B82F6]/20 dark:text-[#60A5FA]'
+                    : 'hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#1D4ED8] dark:text-[#3B82F6]'
+                }`}
+                title="Visual Insert Studio (Equations, Trees, Flows, Graphs, Timelines & Tables)"
+                aria-label="Visual Insert Studio"
               >
                 <Sparkles className="w-4 h-4" />
               </button>
@@ -930,92 +995,8 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
         </div>
         </motion.div>
 
-        {/* Layer 3: Tucked Toast Ribbon on Mobile / Hanging Mini-Rope Ribbon on Desktop */}
-        {(viewMode === 'edit' || viewMode === 'split') && (
-          <>
-            <HangingRopes compact className="w-[calc(100%-1.5rem)] max-w-3xl" />
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 32, delay: 0.03 }}
-              className="pointer-events-auto relative z-20 -mt-2 sm:mt-0 w-[calc(100%-1.5rem)] max-w-3xl pt-3 pb-1.5 sm:py-1 px-2 rounded-b-[18px] rounded-t-xl sm:rounded-2xl floating-toast-layer-3 flex items-center justify-start sm:justify-center gap-0.5 overflow-x-auto no-scrollbar"
-            >
-            {[
-              { icon: Bold, label: 'Bold (**)', action: () => insertAtCursor('bold', '**', '**') },
-              { icon: Italic, label: 'Italic (*)', action: () => insertAtCursor('italic', '*', '*') },
-              { icon: Highlighter, label: 'Highlight (==)', action: () => insertAtCursor('highlight', '==', '==') },
-              { icon: Code, label: 'Inline Code (`)', action: () => insertAtCursor('code', '`', '`') },
-              { icon: Sigma, label: 'Math Formula ($)', action: () => insertAtCursor('x^2 + y^2 = r^2', '$', '$') },
-              { icon: Link2, label: 'Wikilink ([[Note]])', action: () => insertAtCursor('Note Title', '[[', ']]') },
-              {
-                icon: Bell,
-                label: 'Date Reminder (@remind)',
-                action: () => {
-                  const d = new Date(Date.now() + 86400000);
-                  const tmr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                  insertAtCursor(`@remind(${tmr} 09:00 | Review notes) `);
-                },
-              },
-              { icon: ImagePlus, label: 'Attach Image', action: () => imageInputRef.current?.click() },
-              { icon: Film, label: 'Embed PDF / Audio / Video', action: () => mediaInputRef.current?.click() },
-              {
-                icon: RefreshCw,
-                label: 'Synced Block',
-                action: () => {
-                  const firstSync = Object.keys(syncedBlocks)[0];
-                  if (firstSync) {
-                    insertAtCursor(`\n:::synced[${firstSync}]\n`);
-                  } else {
-                    const created = onCreateSyncedBlock('Shared Study Notes', '- Reusable synced checklist');
-                    insertAtCursor(`\n:::synced[${created.id}]\n`);
-                  }
-                },
-              },
-              {
-                icon: Database,
-                label: 'Embed Inline Database',
-                action: () => {
-                  const firstDb = databases[0]?.id;
-                  if (firstDb) {
-                    insertAtCursor(`\n:::database[${firstDb}]\n`);
-                  } else {
-                    onOpenDatabases();
-                  }
-                },
-              },
-              { icon: ListTree, label: 'In-Page Table of Contents', action: () => insertAtCursor('\n[[toc]]\n') },
-              {
-                icon: ListChecks,
-                label: 'Due Task Checkbox',
-                action: () => {
-                  const d = new Date(Date.now() + 7 * 86400000);
-                  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                  insertAtCursor(`\n- [ ] Task item @due(${iso})\n`);
-                },
-              },
-              { icon: ChevronRight, label: 'Notion Toggle Block', action: () => insertAtCursor('\n:::toggle Toggle Section Title\n- Hidden detail or study answer\n:::\n') },
-              { icon: Columns3, label: 'Notion 2-Column Layout', action: () => insertAtCursor('\n:::columns\n### Column A\nNotes here\n|||\n### Column B\nExamples here\n:::\n') },
-              { icon: Bookmark, label: 'Notion Web Bookmark', action: () => insertAtCursor('\n:::bookmark\ntitle: Resource Link\nurl: https://developer.mozilla.org\ndescription: Reference summary\n:::\n') },
-              { icon: Table, label: 'Markdown Table', action: () => insertAtCursor('\n| Col A | Col B |\n| :--- | :--- |\n| Val 1 | Val 2 |\n') },
-              { icon: GitBranch, label: 'Mermaid Tree / Graph', action: () => insertAtCursor('\n```mermaid\ngraph TD\n  A[Root] --> B[Left]\n  A --> C[Right]\n```\n') },
-              { icon: FileCode2, label: 'Function Plot', action: () => insertAtCursor('\n```plot\ntitle: Curve\nfn: Math.sin(x)\nxmin: -6\nxmax: 6\nymin: -1.5\nymax: 1.5\n```\n') },
-            ].map((btn) => (
-              <button
-                key={btn.label}
-                type="button"
-                onClick={btn.action}
-                className="w-8 h-8 inline-flex items-center justify-center rounded-full hover:bg-[#0F172A]/8 dark:hover:bg-white/10 text-[#475569] dark:text-[#CBD5E1] shrink-0 transition-colors"
-                title={btn.label}
-                aria-label={btn.label}
-              >
-                <btn.icon className="w-3.5 h-3.5" />
-              </button>
-            ))}
-            </motion.div>
-          </>
-        )}
-
         {/* Layer 3B (Desktop): Open Tabs Strip tucked neatly beneath stack when multiple tabs open */}
+        {/* Note: Editor Formatting Row has been moved out of the top chrome to KeyboardEditorBar directly above the opened keyboard! */}
         {openTabs.length > 1 && (
           <div className="pointer-events-auto relative z-10 hidden lg:flex mt-1.5 items-center gap-1 w-[calc(100%-3rem)] max-w-2xl overflow-x-auto no-scrollbar px-2 py-1 rounded-2xl floating-toast-layer-3">
             {openTabs.map((tab) => {
@@ -1372,10 +1353,52 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
               spellCheck={false}
               placeholder="Write Markdown, type '/' for Notion blocks, '@' for dates/reminders/pages, '[[' for wikilinks, or paste images..."
               style={{ paddingLeft: 'var(--layout-pad)', paddingRight: 'var(--layout-pad)' }}
-              className={`flex-1 w-full safe-pb-content resize-none bg-white dark:bg-[#0B0D10] text-[#0F172A] dark:text-[#E2E8F0] font-mono text-sm leading-7 focus:outline-none ${
+              className={`flex-1 w-full safe-pb-editor-kb resize-none bg-white dark:bg-[#0B0D10] text-[#0F172A] dark:text-[#E2E8F0] font-mono text-sm leading-7 focus:outline-none ${
                 file.locked ? 'opacity-80 cursor-not-allowed' : ''
               } ${openTabs.length > 1 ? 'safe-pt-editor-compact-tabs' : 'safe-pt-editor-compact'}`}
             />
+          </div>
+        )}
+
+        {/* Live Inline Editor (No Markdown Needed — Live Preview + Visual Math, Trees, Flows, Graphs & Timelines) */}
+        {viewMode === 'live' && (
+          <div
+            className={`flex-1 min-w-0 relative overflow-y-auto overflow-x-hidden bg-white dark:bg-[#0B0D10] ${
+              openTabs.length > 1 ? 'safe-pt-editor-tabs' : 'safe-pt-editor'
+            }`}
+          >
+            <Suspense
+              fallback={
+                <div className="p-8 text-center text-xs text-[#64748B]">
+                  Loading Live Inline Studio...
+                </div>
+              }
+            >
+              <LiveInlineEditor
+                ref={liveEditorRef}
+                file={file}
+                folder={activeFolder}
+                allFiles={allFiles}
+                analytics={analytics}
+                theme={theme}
+                readerPrefs={readerPrefs}
+                mediaAssets={mediaAssets}
+                onChangeContent={onChangeContent}
+                onSelectFile={onSelectFile}
+                onWikilinkClick={onWikilinkClick}
+                onCreateSubPage={onCreateSubPage}
+                onUpdatePageMeta={onUpdatePageMeta}
+                onAddPageProperty={onAddPageProperty}
+                onUpdatePageProperty={onUpdatePageProperty}
+                onDeletePageProperty={onDeletePageProperty}
+                onToggleStar={onToggleStar}
+                onDuplicate={onDuplicate}
+                onOpenExplorer={onOpenExplorer}
+                onOpenInsertDrawer={() => setInsertDrawerOpen(true)}
+                onActiveContextChange={setActiveContextText}
+                onImportRemoteMarkdownUrl={onImportRemoteMarkdownUrl}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -1819,7 +1842,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
                       <button
                         type="button"
                         onClick={() => {
-                          if (viewMode === 'edit' || viewMode === 'blocks') {
+                          if (viewMode === 'edit' || viewMode === 'blocks' || viewMode === 'live') {
                             onChangeViewMode('read');
                           }
                           setShowInspector(false);
@@ -1906,6 +1929,102 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
             document.body
           )}
       </div>
+
+      {/* Keyboard-Docked Editor Toolbar & Visual Insert Studio (directly above opened keyboard!) */}
+      {(viewMode === 'live' || viewMode === 'edit' || viewMode === 'split') && (
+        <KeyboardEditorBar
+          visible={true}
+          locked={file.locked}
+          mode={viewMode}
+          activeContextText={activeContextText}
+          allFiles={allFiles}
+          currentFileId={file.id}
+          insertDrawerOpen={insertDrawerOpen}
+          onSetInsertDrawerOpen={setInsertDrawerOpen}
+          onApplyInline={(prefix, suffix, placeholder) => {
+            if (viewMode === 'live') {
+              liveEditorRef.current?.applyInlineFormat(prefix, suffix, placeholder);
+            } else {
+              insertAtCursor(placeholder || '', prefix, suffix ?? '');
+            }
+          }}
+          onInsertBlock={(markdown) => {
+            if (viewMode === 'live') {
+              liveEditorRef.current?.insertMarkdownBlock(markdown);
+            } else {
+              insertAtCursor(`\n${markdown}\n`);
+            }
+          }}
+          onInsertWikilink={(noteTitle) => {
+            if (viewMode === 'live') {
+              liveEditorRef.current?.insertWikilink(noteTitle);
+            } else {
+              replaceTriggerAndInsert('[[', `[[${noteTitle}]] `);
+            }
+          }}
+          onToggleHeading={() => {
+            if (viewMode === 'live') {
+              liveEditorRef.current?.setActiveBlockType('h2');
+            } else {
+              insertAtCursor('\n## ');
+            }
+          }}
+          onToggleChecklist={() => {
+            if (viewMode === 'live') {
+              liveEditorRef.current?.setActiveBlockType('todo');
+            } else {
+              insertAtCursor('\n- [ ] ');
+            }
+          }}
+          onToggleBullet={() => {
+            if (viewMode === 'live') {
+              liveEditorRef.current?.setActiveBlockType('bullet');
+            } else {
+              insertAtCursor('\n- ');
+            }
+          }}
+          onAttachImage={() => imageInputRef.current?.click()}
+          onAttachMedia={() => mediaInputRef.current?.click()}
+          onInsertSyncedBlock={() => {
+            const firstSync = Object.keys(syncedBlocks)[0];
+            const snippet = firstSync
+              ? `:::synced[${firstSync}]`
+              : `:::synced[${onCreateSyncedBlock('Shared Study Notes', '- Reusable synced checklist').id}]`;
+            if (viewMode === 'live') {
+              liveEditorRef.current?.insertMarkdownBlock(snippet);
+            } else {
+              insertAtCursor(`\n${snippet}\n`);
+            }
+          }}
+          onInsertDatabase={() => {
+            const firstDb = databases[0]?.id;
+            if (firstDb) {
+              const snippet = `:::database[${firstDb}]`;
+              if (viewMode === 'live') {
+                liveEditorRef.current?.insertMarkdownBlock(snippet);
+              } else {
+                insertAtCursor(`\n${snippet}\n`);
+              }
+            } else {
+              onOpenDatabases();
+            }
+          }}
+          onUndo={() => {
+            if (viewMode === 'live') {
+              liveEditorRef.current?.undo();
+            } else {
+              handleSourceUndo();
+            }
+          }}
+          onRedo={() => {
+            if (viewMode === 'live') {
+              liveEditorRef.current?.redo();
+            } else {
+              handleSourceRedo();
+            }
+          }}
+        />
+      )}
 
       {/* Version History & Diff Modal */}
       {showVersions && (

@@ -5,11 +5,26 @@ All notable changes to **FolioMD** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [v1.1.1e1]  - 2026-12-08
+## [Unreleased]
+
+## [v1.2.0] - 2026-12-08
 
 ### Added
 
-- **10 Native Android Home-Screen Widgets**: Added 10 real Android AppWidgets (`Quick Capture`, `Recent Notes`, `Pomodoro Focus`, `Upcoming Deadlines`, `Flashcard Review`, `Daily Steps`, `Vault Stats`, `Study Command Hub`, `Pinned Note`, and `GPA Tracker`) with live debounced state syncing, custom RemoteViews layouts, `foliomd://` deep-links, and one-tap **Pin to Home Screen** (`requestPinAppWidget`) inside the new **Settings → Widgets & Alerts** hub.
+- **Live Inline Editor Mode (Zero-Markdown-Needed Visual Studio)**: Added a dedicated `Live` editor mode (`LiveInlineEditor`) where headings, rich text, checklists, callouts, flashcards, interactive spreadsheet tables, KaTeX math equations, Mermaid trees/flowcharts/mindmaps/timelines/sequence/Gantt/state/pie diagrams, and interactive math function graphs/bar charts render **live inline** right inside the document. Tapping any block opens its built-in no-code visual builder (20-key math formula pad, guided `+ Add Step` / `+ Add Branch` / `+ Add Event` diagram builder, curve presets, editable table cells) alongside live contextual smart suggestions — all saved losslessly as standard `.md`.
+- **Keyboard-Docked Editor Toolbar & Visual Insert Studio**: Moved the editor formatting row from the top chrome to a macOS frosted-glass toolbar docked directly above the opened soft keyboard (via `window.visualViewport` + focus preservation) with Undo/Redo, contextual smart suggestion chips, keyboard dismiss, and a searchable 25+ block **Visual Insert Studio** drawer.
+- **iOS 26/27 Liquid Glass Widget Overhaul & Library Previews**: Redesigned all 10 native Android home-screen widgets with adaptive Day/Night translucent Liquid Glass surfaces, system-inherited Android typography (`TextAppearance.DeviceDefault`, zero hardcoded irregular font sizes), Android 12+ system corner radii, compact zero-waste layouts (`4×1`, `2×2`, `4×2`), and custom Widget Library `previewImage` PNGs + `previewLayout` XML previews so every Android launcher displays crisp widget previews.
+
+### Fixed
+
+- **Android Monochrome Notification Bar Icon**: Generated pure white alpha-only monochrome status-bar notification icons (`ic_stat_foliomd` vector + `mdpi`–`xxxhdpi` PNGs, Cobalt notification badge tint, default manifest icon metadata, and `/notification-badge.png` PWA badge) so Android status bar and notification shade icons render crisply across all OEMs.
+- **macOS-Style Frosted Glass Blur on Header, Sub-Headers & Floating Dock**: Removed the `mask-image` / parent-opacity compositor barrier on the mobile dock that disabled `backdrop-filter` in Android WebView, and upgraded the header, sub-headers, status-bar scrim, and floating dock to translucent macOS vibrancy glass (`blur(28px) saturate(200%)` with luminous top specular rim).
+
+## [v1.1.1e1] - 2026-12-08
+
+### Added
+
+- **10 Native Android Home-Screen Widgets**: Added 10 Android AppWidgets (`Quick Capture`, `Recent Notes`, `Pomodoro Focus`, `Tasks & Deadlines`, `Daily Flashcard`, `Daily Steps`, `Vault Overview`, `Study Launcher`, `Pinned Note`, and `GPA Tracker`) with live debounced state syncing, `foliomd://` deep-links, and one-tap **Pin to Home Screen** (`requestPinAppWidget`) inside **Settings → Widgets & Alerts**.
 - **3-Channel Scheduled Background Android Notifications**: Added native Android `AlarmManager` scheduling with `RECEIVE_BOOT_COMPLETED` reboot restoration across 3 dedicated notification channels (`Reminders & Deadlines`, `Pomodoro Focus Timer`, and `Study & Wellness Alerts`), automatically scheduling `@remind(YYYY-MM-DD HH:MM)` note entries, background Pomodoro timer completion alerts, and daily step-goal notifications with deep-link tap navigation.
 - **Automatic Remote `.md` Link Content Importer**: Sharing, pasting, or clicking any remote Markdown link (GitHub `blob`/`raw`, GitLab `/-/blob/`, Bitbucket `/src/`, Gist, or direct `.md`/`.markdown`/`.mdx`/`.txt` URLs) now fetches the actual Markdown document content (via a CORS-free native Android HTTP bridge with web `fetch` fallback) and saves it into the vault under its real filename instead of storing a raw URL.
 - **Clean Welcome & Complete Guide Vault**: Replaced all hardcoded sample courses, fake flashcards, fake deadlines, fake databases, fake citations, fake GPA records, and fake step counts with a clean root `Welcome to FolioMD.md` plus a structured `How to Setup & Guide` folder containing 5 comprehensive `.md` documentation files covering permissions, Markdown/math/diagrams, Notion blocks/databases, Android widgets/notifications, and study/backup workflows.
@@ -65,6 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added strict URL protocol sanitization (`http:`, `https:`, `mailto:`, `tel:`) across Markdown links, bookmarks, database URL cells, and rich media embeds, and escaped raw KaTeX fallback output with `trust: false`.
 - Removed `allow-same-origin` from untrusted embedded iframes and set `allowMixedContent: false` in `capacitor.config.ts`.
 
-[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.2.0...HEAD
+[v1.2.0]: https://github.com/NK2552003/FolioMD/compare/v1.1.1e1...v1.2.0
+[v1.1.1e1]: https://github.com/NK2552003/FolioMD/compare/v1.1.1...v1.1.1e1
 [v1.1.1]: https://github.com/NK2552003/FolioMD/compare/v1.1.0...v1.1.1
 [v1.1.0]: https://github.com/NK2552003/FolioMD/compare/v1.0.0...v1.1.0

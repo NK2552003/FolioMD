@@ -39,7 +39,8 @@ Fresh installs start clean with **zero hardcoded sample clutter** — only a roo
 ## Key Features
 
 ### Markdown Studio & Academic Rendering
-- **Tri-Mode Editing**: Instant switching between **Markdown Source**, **Notion-Style Block Editor**, **Live Preview**, and desktop **Split View**.
+- **Multi-Mode Editing**: Instant switching between **Live Inline Mode** (zero Markdown knowledge required — tap to edit equations, trees, flows, timelines, graphs, and tables visually with live inline rendering), **Raw Markdown Source**, **Notion-Style Block Editor**, **Live Preview**, and desktop **Split View**.
+- **Keyboard-Docked Toolbar & Visual Insert Studio**: Formatting controls, Undo/Redo, smart contextual suggestions, and a searchable 25+ visual block gallery dock directly above the opened mobile keyboard without crowding the top header.
 - **Rich Academic Syntax**: KaTeX math (`$...$`, `$$...$$`), safe interactive math function plots (` ```plot ` via recursive-descent parser), Mermaid diagrams (` ```mermaid ` in strict security mode), syntax-highlighted code blocks (26 core languages), callouts, footnotes, tables, task lists, `<kbd>`, `<mark>`, and audio/image/file embeds.
 - **Zero Horizontal Overflow**: Strict responsive typography and URL wrapping across mobile Preview, Blocks, Editor, and AI Capture modals.
 - **Note Linking & Transclusion**: Wikilinks (`[[Note]]`, `[[Note#Section]]`, `[[Note|Alias]]`), relative `.md` links, `@[Page]` mentions, live note transclusions (`![[Note]]`), backlinks panel, and interactive **Knowledge Graph**.
@@ -79,7 +80,7 @@ Pin any widget directly from **Settings → Widgets & Alerts** (one-tap Android 
 | 5 | **Flashcard Review** | `4×2` | Cards due / mastered count plus a quick-study card preview |
 | 6 | **Daily Steps** | `2×2` | Live today step count, goal progress percentage, and active minutes |
 | 7 | **Vault Stats** | `4×1` | Compact 4-column bar: Notes, Words, Tags, and Open Tasks |
-| 8 | **Study Command Hub** | `4×2` | 6-tile launch grid: New Note, Study, Timeline, Databases, Graph, Explorer |
+| 8 | **Study Launcher** | `4×1` | 4-tile Liquid Glass dock: Notes, Tables, Graph, and Study Suite |
 | 9 | **Pinned Note** | `4×2` | Pinned/starred note title and live text excerpt — tap to jump into Reader |
 | 10 | **GPA Tracker** | `2×2` | Cumulative GPA, total credits, and course count |
 
@@ -156,14 +157,14 @@ npm run dev
 ```bash
 # 1. Build the production web bundle
 npm run lint
-APP_VERSION="1.1.1e1" npm run build
+APP_VERSION="1.2.0" npm run build
 
 # 2. Add Capacitor Android platform (generated cleanly on demand; not committed)
 npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
 npx cap add android
 
 # 3. Generate native bridge, adaptive icons, 3-channel notifications & 10 home widgets
-APP_VERSION="1.1.1e1" node scripts/configure-android.mjs
+APP_VERSION="1.2.0" node scripts/configure-android.mjs
 npx cap sync android
 
 # 4. Compile the Android APK

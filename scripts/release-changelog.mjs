@@ -198,14 +198,17 @@ function classifyCommits(commits, repoSlug) {
 }
 
 /**
- * Extracts curated entries from CHANGELOG.md's `## [Unreleased]` section, if present.
+ * Extracts curated entries from a specific CHANGELOG.md heading (e.g. `Unreleased` or `v1.2.0`).
  */
-function parseUnreleasedChangelog() {
+function parseChangelogSection(sectionLabel) {
   if (!fs.existsSync(CHANGELOG_PATH)) {
     return { sections: {}, hasContent: false, raw: '' };
   }
   const raw = fs.readFileSync(CHANGELOG_PATH, 'utf8');
-  const match = raw.match(/## \[Unreleased\][^\n]*\n([\s\S]*?)(?=\n## \[|\n\[Unreleased\]:|$)/);
+  const escaped = sectionLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = raw.match(
+    new RegExp(`## \\[${escaped}\\][^\\n]*\\n([\\s\\S]*?)(?=\\n## \\[|\\n\\[[^\\]]+\\]:|$)`)
+  );
   if (!match) return { sections: {}, hasContent: false, raw };
 
   const body = match[1];
@@ -229,6 +232,10 @@ function parseUnreleasedChangelog() {
   }
 
   return { sections, hasContent, raw };
+}
+
+function parseUnreleasedChangelog() {
+  return parseChangelogSection('Unreleased');
 }
 
 function normalizeEntryKey(line) {
@@ -486,7 +493,6 @@ const latestTag = headTag
 const commits = collectCommits(latestTag);
 const { sections: commitSections, hasBreaking, hasFeature } = classifyCommits(commits, repoSlug);
 const unreleased = parseUnreleasedChangelog();
-const mergedSections = mergeChangelogSections(unreleased.sections, commitSections);
 
 const { tag, version, alreadyTagged, bump } = computeNextVersion({
   headTag,
@@ -497,6 +503,9 @@ const { tag, version, alreadyTagged, bump } = computeNextVersion({
   hasFeature,
   unreleasedSections: unreleased.sections,
 });
+
+const curatedSource = unreleased.hasContent ? unreleased : parseChangelogSection(tag);
+const mergedSections = mergeChangelogSections(curatedSource.sections, commitSections);
 
 const dateIso = new Date().toISOString().slice(0, 10);
 const sectionBody = formatSectionsMarkdown(mergedSections);

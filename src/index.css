@@ -212,45 +212,53 @@ html.pad-relaxed {
   }
 }
 .safe-pt-editor-compact {
-  padding-top: calc(10rem + var(--sat));
+  padding-top: calc(7rem + var(--sat));
 }
 @media (min-width: 640px) {
   .safe-pt-editor-compact {
-    padding-top: calc(11.6rem + var(--sat));
+    padding-top: calc(8.25rem + var(--sat));
   }
 }
 .safe-pt-editor-compact-tabs {
-  padding-top: calc(10rem + var(--sat));
+  padding-top: calc(7rem + var(--sat));
 }
 @media (min-width: 640px) {
   .safe-pt-editor-compact-tabs {
-    padding-top: calc(11.6rem + var(--sat));
+    padding-top: calc(8.25rem + var(--sat));
   }
 }
 @media (min-width: 1024px) {
   .safe-pt-editor-compact-tabs {
-    padding-top: calc(14.35rem + var(--sat));
+    padding-top: calc(11.1rem + var(--sat));
   }
 }
 .safe-top-editor-overlay {
-  top: calc(9.85rem + var(--sat));
+  top: calc(7.1rem + var(--sat));
 }
 @media (min-width: 640px) {
   .safe-top-editor-overlay {
-    top: calc(11.45rem + var(--sat));
+    top: calc(8.35rem + var(--sat));
   }
 }
 .safe-top-editor-overlay-tabs {
-  top: calc(9.85rem + var(--sat));
+  top: calc(7.1rem + var(--sat));
 }
 @media (min-width: 640px) {
   .safe-top-editor-overlay-tabs {
-    top: calc(11.45rem + var(--sat));
+    top: calc(8.35rem + var(--sat));
   }
 }
 @media (min-width: 1024px) {
   .safe-top-editor-overlay-tabs {
-    top: calc(14.2rem + var(--sat));
+    top: calc(11.2rem + var(--sat));
+  }
+}
+.safe-pb-editor-kb {
+  padding-bottom: calc(9.5rem + var(--sab));
+}
+@media (min-width: 1024px) {
+  .safe-pb-editor-kb {
+    padding-bottom: calc(5.25rem + var(--sab));
   }
 }
 .safe-pb-content {
@@ -519,55 +527,124 @@ html.pad-relaxed {
   color: #0F766E !important;
 }
 
-/* Unified Floating Frosted Capsule (Layer 1: Primary Header & Mobile Dock) */
-.floating-capsule {
-  background-color: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(203, 213, 225, 0.85);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  box-shadow: 0 12px 30px -10px rgba(15, 23, 42, 0.16), 0 2px 6px -1px rgba(15, 23, 42, 0.06);
+/* macOS-Style Translucent Frosted Status-Bar Glass Scrim */
+.status-bar-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.42) 100%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
 }
-.dark .floating-capsule {
-  background-color: rgba(19, 22, 27, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.68), 0 2px 8px -2px rgba(0, 0, 0, 0.45);
+.dark .status-bar-glass {
+  background: linear-gradient(180deg, rgba(11, 13, 16, 0.76) 0%, rgba(11, 13, 16, 0.44) 100%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
 }
 
-/* Stacked Toast-Deck Layer 2 (Tucked neatly beneath Primary Header with cascading depth) */
+/* Unified macOS-Style Frosted Vibrancy Capsule (Layer 1: Primary Header & Mobile Dock) */
+.floating-capsule {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(248, 250, 252, 0.54) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.03);
+  backdrop-filter: blur(28px) saturate(200%) brightness(1.03);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.92),
+    inset 0 -0.5px 0 rgba(15, 23, 42, 0.06),
+    0 0 0 0.5px rgba(15, 23, 42, 0.1),
+    0 14px 36px -12px rgba(15, 23, 42, 0.2),
+    0 2px 8px -2px rgba(15, 23, 42, 0.07);
+}
+.dark .floating-capsule {
+  background: linear-gradient(
+    180deg,
+    rgba(26, 31, 41, 0.64) 0%,
+    rgba(15, 18, 25, 0.52) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.06);
+  backdrop-filter: blur(28px) saturate(190%) brightness(1.06);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.18),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.35),
+    0 0 0 0.5px rgba(0, 0, 0, 0.5),
+    0 16px 38px -10px rgba(0, 0, 0, 0.72),
+    0 2px 8px -2px rgba(0, 0, 0, 0.45);
+}
+
+/* Stacked Toast-Deck Layer 2 (macOS Frosted Glass Sub-Header tucked beneath Primary Header) */
 .floating-toast-layer-2 {
-  background-color: rgba(248, 249, 250, 0.86);
-  border: 1px solid rgba(203, 213, 225, 0.78);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  box-shadow: 0 10px 24px -10px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.05);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(241, 245, 249, 0.48) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(24px) saturate(190%) brightness(1.02);
+  backdrop-filter: blur(24px) saturate(190%) brightness(1.02);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    0 10px 26px -10px rgba(15, 23, 42, 0.15),
+    0 1px 3px rgba(15, 23, 42, 0.05);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .floating-toast-layer-2:hover {
-  border-color: rgba(148, 163, 184, 0.9);
-  box-shadow: 0 14px 30px -10px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.07);
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 0.5px rgba(15, 23, 42, 0.12),
+    0 14px 30px -10px rgba(15, 23, 42, 0.19),
+    0 2px 6px rgba(15, 23, 42, 0.07);
 }
 .dark .floating-toast-layer-2 {
-  background-color: rgba(19, 22, 27, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.6), 0 1px 4px rgba(0, 0, 0, 0.4);
+  background: linear-gradient(
+    180deg,
+    rgba(22, 26, 35, 0.58) 0%,
+    rgba(13, 16, 22, 0.48) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(24px) saturate(185%) brightness(1.05);
+  backdrop-filter: blur(24px) saturate(185%) brightness(1.05);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    0 0 0 0.5px rgba(0, 0, 0, 0.45),
+    0 12px 30px -10px rgba(0, 0, 0, 0.62),
+    0 1px 4px rgba(0, 0, 0, 0.4);
 }
 .dark .floating-toast-layer-2:hover {
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
-/* Stacked Toast-Deck Layer 3 (Tertiary Formatting Ribbon / Nested Deck Card) */
+/* Stacked Toast-Deck Layer 3 (macOS Frosted Glass Formatting Ribbon / Nested Deck Card) */
 .floating-toast-layer-3 {
-  background-color: rgba(241, 245, 249, 0.84);
-  border: 1px solid rgba(203, 213, 225, 0.72);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.12);
+  background: linear-gradient(
+    180deg,
+    rgba(248, 250, 252, 0.56) 0%,
+    rgba(241, 245, 249, 0.44) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    0 8px 20px -8px rgba(15, 23, 42, 0.12);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
 }
 .dark .floating-toast-layer-3 {
-  background-color: rgba(15, 18, 23, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.52);
+  background: linear-gradient(
+    180deg,
+    rgba(19, 23, 31, 0.54) 0%,
+    rgba(12, 15, 20, 0.44) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 10px 24px -8px rgba(0, 0, 0, 0.52);
 }
 
 /* Consistent custom dropdown chevron positioning across all <select> menus */
@@ -590,18 +667,6 @@ select:not([multiple]):focus {
 }
 .dark select:not([multiple]):focus {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2360A5FA' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-}
-
-/* Center-cut floating dock frosted capsule with 7.5px tangent-rounded shoulders & uniform 6.5px wrap-around gap */
-.floating-dock-notched {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='500' height='60' viewBox='0 0 500 60'%3E%3Cpath fill='%23000' d='M0 0 H213.21 A7.5 7.5 0 0 1 220.47 9.38 A30.5 30.5 0 1 0 279.53 9.38 A7.5 7.5 0 0 1 286.79 0 H500 V60 H0 Z'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='500' height='60' viewBox='0 0 500 60'%3E%3Cpath fill='%23000' d='M0 0 H213.21 A7.5 7.5 0 0 1 220.47 9.38 A30.5 30.5 0 1 0 279.53 9.38 A7.5 7.5 0 0 1 286.79 0 H500 V60 H0 Z'/%3E%3C/svg%3E");
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-position: center top;
-  mask-position: center top;
-  -webkit-mask-size: 500px 60px;
-  mask-size: 500px 60px;
 }
 
 /* Mermaid crisp SVG responsiveness */

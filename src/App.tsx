@@ -277,7 +277,7 @@ export default function App() {
     if (r === 'new-note') {
       vaultRef.current.createFile(`Note ${localDateLabel()}.md`, null);
       setSection('editor');
-      setEditorMode(window.innerWidth >= 1024 ? 'split' : 'edit');
+      setEditorMode(window.innerWidth >= 1024 ? 'split' : 'live');
     } else if (r === 'new-task' || r === 'timeline') {
       setSection('timeline');
     } else if (r === 'ai-capture') {
@@ -729,7 +729,7 @@ export default function App() {
     const uniqueName = `${tpl.defaultFileName.replace(/\.md$/, '')} (${localTodayIso().slice(5)}).md`;
     vault.createFile(uniqueName, null, tpl.content);
     setSection('editor');
-    setEditorMode(window.innerWidth >= 1024 ? 'split' : 'edit');
+    setEditorMode(window.innerWidth >= 1024 ? 'split' : 'live');
   };
 
   const handleInsertCitation = (citeKey: string) => {
@@ -752,10 +752,10 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="h-dvh relative flex flex-col bg-white dark:bg-[#0B0D10] text-[#0F172A] dark:text-[#F1F5F9] overflow-hidden">
-        {/* Android Edge-to-Edge Status Bar Scrim (keeps system clock/icons crisp over scrolled text) */}
+        {/* Android Edge-to-Edge Status Bar Scrim (macOS-style translucent frosted glass) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed top-0 inset-x-0 z-50 safe-top-bar-scrim bg-white/85 dark:bg-[#0B0D10]/85 backdrop-blur-md"
+          className="pointer-events-none fixed top-0 inset-x-0 z-50 safe-top-bar-scrim status-bar-glass"
         />
 
         {/* True Floating Frosted-Glass Capsule Primary Header (Matches Mobile Floating Dock) */}
@@ -917,7 +917,7 @@ export default function App() {
               onClick={() => {
                 vault.createFile(`Note ${localDateLabel()}.md`, null);
                 setSection('editor');
-                setEditorMode(window.innerWidth >= 1024 ? 'split' : 'edit');
+                setEditorMode(window.innerWidth >= 1024 ? 'split' : 'live');
               }}
               className="hidden sm:inline-flex w-9 h-9 items-center justify-center rounded-full text-[#1D4ED8] dark:text-[#3B82F6] hover:bg-[#1D4ED8]/10 dark:hover:bg-[#3B82F6]/15 shrink-0 transition-colors"
               title="Create New Markdown Note"
@@ -1081,7 +1081,7 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           vault.createFile('Untitled Note.md', null);
-                          setEditorMode(window.innerWidth >= 1024 ? 'split' : 'edit');
+                          setEditorMode(window.innerWidth >= 1024 ? 'split' : 'live');
                         }}
                         className="w-full h-11 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                       >
@@ -1330,7 +1330,7 @@ export default function App() {
                   onClick={() => {
                     vault.createFile(`Note ${localDateLabel()}.md`, null);
                     setSection('editor');
-                    setEditorMode('edit');
+                    setEditorMode('live');
                     setMobileFabOpen(false);
                   }}
                   className="w-full h-11 px-3 rounded-xl text-left text-xs font-medium hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] flex items-center gap-2.5 transition-colors"
@@ -1389,64 +1389,16 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Sculpted Center-Cut Floating Capsule Dock with Scroll Auto-Hide & Concentric Center + Orb */}
-        <motion.nav
+        {/* macOS-Style Continuous Frosted-Glass Floating Capsule Dock (No mask-image so Android WebView backdrop-filter renders crisp real blur) */}
+        <nav
           aria-label="Mobile Navigation"
-          initial={false}
-          animate={{
-            y: !keyboardOpen && (dockVisible || mobileFabOpen) ? 0 : 120,
-            opacity: !keyboardOpen && (dockVisible || mobileFabOpen) ? 1 : 0,
-            scale: !keyboardOpen && (dockVisible || mobileFabOpen) ? 1 : 0.94,
-          }}
-          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-          className={`lg:hidden fixed safe-bottom-dock inset-x-0 mx-auto z-40 w-[min(calc(100%-1.5rem),396px)] h-[60px] ${
-            !keyboardOpen && (dockVisible || mobileFabOpen) ? 'pointer-events-auto' : 'pointer-events-none'
+          className={`lg:hidden fixed safe-bottom-dock inset-x-0 mx-auto z-40 w-[min(calc(100%-1.5rem),396px)] h-[62px] rounded-full floating-capsule transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            !keyboardOpen && (dockVisible || mobileFabOpen)
+              ? 'translate-y-0 pointer-events-auto'
+              : 'translate-y-[128px] pointer-events-none'
           }`}
         >
-          {/* Frosted Glass Dock Body with Smooth Rounded-Shoulder Concave Cutout at Center */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-full floating-capsule floating-dock-notched"
-          />
-          {/* Continuous 1px Glass Hairline Tracing the 7.5px Rounded Shoulders & 30.5px Cradle */}
-          <svg
-            aria-hidden="true"
-            viewBox="190 0 120 60"
-            className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[120px] h-[60px] text-[#CBD5E1]/85 dark:text-white/14"
-            fill="none"
-          >
-            <path
-              d="M213.21 0.5 A7 7 0 0 1 219.98 9.25 A31 31 0 1 0 280.02 9.25 A7 7 0 0 1 286.79 0.5"
-              stroke="currentColor"
-              strokeWidth="1"
-              strokeLinecap="round"
-            />
-          </svg>
-
-          {/* Center Floating + Orb Positioned Directly on Nav Center (50%, 17px) for Identical 6.5px Left/Right/Bottom Gap */}
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.9 }}
-            onClick={() => setMobileFabOpen((v) => !v)}
-            className={`absolute inset-x-0 mx-auto -top-[7px] z-20 w-[48px] h-[48px] rounded-full flex items-center justify-center transition-colors ${
-              mobileFabOpen
-                ? 'bg-[#0F172A] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] shadow-[0_10px_24px_-4px_rgba(15,23,42,0.45)]'
-                : 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white shadow-[0_12px_26px_-4px_rgba(29,78,216,0.52)] dark:shadow-[0_12px_26px_-4px_rgba(59,130,246,0.48)]'
-            }`}
-            title="Quick Create"
-            aria-label="Quick actions"
-            aria-expanded={mobileFabOpen}
-          >
-            <motion.span
-              animate={{ rotate: mobileFabOpen ? 45 : 0 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-              className="inline-flex items-center justify-center"
-            >
-              <Plus className="w-[22px] h-[22px] stroke-[2.4]" />
-            </motion.span>
-          </motion.button>
-
-          {/* 5 Symmetrical Slots: 2 Left Tabs · Open Center Cradle · 2 Right Tabs */}
+          {/* 5 Symmetrical Slots: 2 Left Tabs · Center Quick-Create Orb · 2 Right Tabs */}
           <div className="relative z-10 h-full px-1.5 grid grid-cols-5 items-center">
             {(
               [
@@ -1467,14 +1419,14 @@ export default function App() {
                   className={`relative h-12 rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
                     active
                       ? 'text-[#1D4ED8] dark:text-[#60A5FA] font-semibold'
-                      : 'text-[#475569] dark:text-[#94A3B8]'
+                      : 'text-[#334155] dark:text-[#CBD5E1]'
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="floating-dock-pill"
                       transition={{ type: 'spring', stiffness: 430, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[#1D4ED8]/12 dark:bg-[#3B82F6]/20"
+                      className="absolute inset-0 rounded-full bg-[#1D4ED8]/14 dark:bg-[#3B82F6]/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
                     />
                   )}
                   <tab.icon className="w-[19px] h-[19px] relative z-10" />
@@ -1483,8 +1435,30 @@ export default function App() {
               );
             })}
 
-            {/* Spacer for Center Floating + Cradle */}
-            <div aria-hidden="true" />
+            {/* Center Concentric Quick-Create Orb nested smoothly inside the macOS Glass Dock */}
+            <div className="flex items-center justify-center">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                onClick={() => setMobileFabOpen((v) => !v)}
+                className={`w-[46px] h-[46px] rounded-full flex items-center justify-center transition-colors ring-1 ring-white/50 dark:ring-white/15 ${
+                  mobileFabOpen
+                    ? 'bg-[#0F172A] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] shadow-[0_8px_20px_-4px_rgba(15,23,42,0.45)]'
+                    : 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white shadow-[0_10px_22px_-4px_rgba(29,78,216,0.55)] dark:shadow-[0_10px_22px_-4px_rgba(59,130,246,0.5)]'
+                }`}
+                title="Quick Create"
+                aria-label="Quick actions"
+                aria-expanded={mobileFabOpen}
+              >
+                <motion.span
+                  animate={{ rotate: mobileFabOpen ? 45 : 0 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+                  className="inline-flex items-center justify-center"
+                >
+                  <Plus className="w-[22px] h-[22px] stroke-[2.4]" />
+                </motion.span>
+              </motion.button>
+            </div>
 
             {(
               [
@@ -1505,14 +1479,14 @@ export default function App() {
                   className={`relative h-12 rounded-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
                     active
                       ? 'text-[#1D4ED8] dark:text-[#60A5FA] font-semibold'
-                      : 'text-[#475569] dark:text-[#94A3B8]'
+                      : 'text-[#334155] dark:text-[#CBD5E1]'
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="floating-dock-pill"
                       transition={{ type: 'spring', stiffness: 430, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-[#1D4ED8]/12 dark:bg-[#3B82F6]/20"
+                      className="absolute inset-0 rounded-full bg-[#1D4ED8]/14 dark:bg-[#3B82F6]/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
                     />
                   )}
                   <tab.icon className="w-[19px] h-[19px] relative z-10" />
@@ -1521,7 +1495,7 @@ export default function App() {
               );
             })}
           </div>
-        </motion.nav>
+        </nav>
 
         {/* Auto-Detected AI App Chat Save Suggestion Banner (lazy-loaded on detection) */}
         {detectedAiChat && (

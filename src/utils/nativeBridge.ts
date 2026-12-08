@@ -67,9 +67,9 @@ export const ANDROID_WIDGET_CATALOG: AndroidWidgetCatalogItem[] = [
   {
     id: 'pomodoro',
     name: 'Pomodoro Focus Timer',
-    size: '3×2',
+    size: '2×2',
     category: 'Study',
-    description: 'Live countdown status, today’s focus minutes, session counter, and Start 25m Focus CTA.',
+    description: 'Live countdown status, today’s focus minutes, session counter, and Start 25m CTA.',
     deepLink: 'pomodoro-start',
   },
   {
@@ -91,7 +91,7 @@ export const ANDROID_WIDGET_CATALOG: AndroidWidgetCatalogItem[] = [
   {
     id: 'pedometer',
     name: 'Pedometer & Active Breaks',
-    size: '3×2',
+    size: '2×2',
     category: 'Study',
     description: 'Today’s steps, native goal progress bar, distance (km), and active energy (kcal).',
     deepLink: 'pedometer',
@@ -438,7 +438,11 @@ export async function showSafeNotification(
     try {
       const reg = await navigator.serviceWorker.ready;
       if (reg?.showNotification) {
-        await reg.showNotification(title, { body, icon: '/pwa-192x192.png' });
+        await reg.showNotification(title, {
+          body,
+          icon: '/pwa-192x192.png',
+          badge: '/notification-badge.png',
+        });
         return true;
       }
     } catch {

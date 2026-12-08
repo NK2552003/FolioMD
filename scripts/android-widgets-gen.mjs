@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { generateWidgetPreviewImages } from './android-widget-previews.mjs';
 
 function writeFileEnsureDir(filePath, content) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -11,9 +12,11 @@ export const ANDROID_WIDGET_SPECS = [
     id: 'quick_capture',
     className: 'QuickCaptureWidgetProvider',
     label: 'FolioMD · Quick Capture',
-    description: 'Create notes, tasks, AI captures, or search your vault from home screen.',
+    description: 'One-tap Liquid Glass bar for New Note, New Task, AI Chat, and Vault Search.',
     minWidth: '250dp',
-    minHeight: '56dp',
+    minHeight: '52dp',
+    minResizeWidth: '180dp',
+    minResizeHeight: '44dp',
     targetCols: 4,
     targetRows: 1,
   },
@@ -24,6 +27,8 @@ export const ANDROID_WIDGET_SPECS = [
     description: 'Quick-open your 3 most recent or starred Markdown notes.',
     minWidth: '250dp',
     minHeight: '110dp',
+    minResizeWidth: '180dp',
+    minResizeHeight: '100dp',
     targetCols: 4,
     targetRows: 2,
   },
@@ -31,10 +36,12 @@ export const ANDROID_WIDGET_SPECS = [
     id: 'pomodoro',
     className: 'PomodoroWidgetProvider',
     label: 'FolioMD · Pomodoro Focus',
-    description: 'Live focus timer status, daily study minutes, and one-tap Start Focus.',
-    minWidth: '180dp',
+    description: 'Compact focus timer status, daily study minutes, and one-tap Start 25m.',
+    minWidth: '120dp',
     minHeight: '110dp',
-    targetCols: 3,
+    minResizeWidth: '110dp',
+    minResizeHeight: '100dp',
+    targetCols: 2,
     targetRows: 2,
   },
   {
@@ -44,6 +51,8 @@ export const ANDROID_WIDGET_SPECS = [
     description: 'Live upcoming @due tasks, @remind alerts, and exam milestones.',
     minWidth: '250dp',
     minHeight: '110dp',
+    minResizeWidth: '180dp',
+    minResizeHeight: '100dp',
     targetCols: 4,
     targetRows: 2,
   },
@@ -51,29 +60,35 @@ export const ANDROID_WIDGET_SPECS = [
     id: 'flashcard',
     className: 'FlashcardWidgetProvider',
     label: 'FolioMD · Daily Flashcard',
-    description: 'Spaced-repetition study prompt and mastery counter on home screen.',
+    description: 'Spaced-repetition study prompt and mastery counter on your home screen.',
     minWidth: '250dp',
     minHeight: '110dp',
+    minResizeWidth: '180dp',
+    minResizeHeight: '100dp',
     targetCols: 4,
     targetRows: 2,
   },
   {
     id: 'pedometer',
     className: 'PedometerWidgetProvider',
-    label: 'FolioMD · Pedometer & Steps',
-    description: 'Live daily step count, goal progress bar, distance, and active calories.',
-    minWidth: '180dp',
+    label: 'FolioMD · Daily Steps',
+    description: 'Compact daily step counter, goal progress bar, distance, and active kcal.',
+    minWidth: '120dp',
     minHeight: '110dp',
-    targetCols: 3,
+    minResizeWidth: '110dp',
+    minResizeHeight: '100dp',
+    targetCols: 2,
     targetRows: 2,
   },
   {
     id: 'vault_stats',
     className: 'VaultStatsWidgetProvider',
     label: 'FolioMD · Vault Overview',
-    description: 'Live counters for total notes, words, tags, and open tasks.',
+    description: 'Live 4-tile Liquid Glass counters for Notes, Words, Tags, and Open Tasks.',
     minWidth: '250dp',
-    minHeight: '56dp',
+    minHeight: '52dp',
+    minResizeWidth: '180dp',
+    minResizeHeight: '44dp',
     targetCols: 4,
     targetRows: 1,
   },
@@ -81,19 +96,23 @@ export const ANDROID_WIDGET_SPECS = [
     id: 'study_hub',
     className: 'StudyHubWidgetProvider',
     label: 'FolioMD · Study Launcher',
-    description: 'Direct shortcuts to Notes, Databases, Knowledge Graph, and Study Suite.',
+    description: 'Direct Liquid Glass dock to Notes, Databases, Knowledge Graph, and Study Suite.',
     minWidth: '250dp',
-    minHeight: '56dp',
+    minHeight: '52dp',
+    minResizeWidth: '180dp',
+    minResizeHeight: '44dp',
     targetCols: 4,
     targetRows: 1,
   },
   {
     id: 'pinned_note',
     className: 'PinnedNoteWidgetProvider',
-    label: 'FolioMD · Pinned Note Card',
-    description: 'Keep your pinned or starred note title and live excerpt on home screen.',
+    label: 'FolioMD · Pinned Note',
+    description: 'Keep your pinned or starred note title and live excerpt right on home screen.',
     minWidth: '250dp',
     minHeight: '110dp',
+    minResizeWidth: '180dp',
+    minResizeHeight: '100dp',
     targetCols: 4,
     targetRows: 2,
   },
@@ -101,9 +120,11 @@ export const ANDROID_WIDGET_SPECS = [
     id: 'gpa',
     className: 'GpaWidgetProvider',
     label: 'FolioMD · GPA Tracker',
-    description: 'Displays projected term GPA, course count, and total credits.',
-    minWidth: '110dp',
+    description: 'Compact Liquid Glass tile showing projected term GPA, courses, and credits.',
+    minWidth: '120dp',
     minHeight: '110dp',
+    minResizeWidth: '110dp',
+    minResizeHeight: '100dp',
     targetCols: 2,
     targetRows: 2,
   },
@@ -136,45 +157,260 @@ export function buildWidgetManifestReceivers() {
 }
 
 export function generateAndroidWidgetsAndNotifications({ resDir, javaPkgDir, appId, appName }) {
-  // 1. Drawables for crisp Material/Ink & Paper dark-surface home widgets
+  // 1. Adaptive Light & Dark iOS 26/27 Liquid Glass Color Tokens
   writeFileEnsureDir(
-    path.join(resDir, 'drawable', 'widget_bg_dark.xml'),
+    path.join(resDir, 'values', 'widget_colors.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light Mode: Luminous Frosted Pearl Liquid Glass -->
+    <color name="widget_glass_top">#ECFFFFFF</color>
+    <color name="widget_glass_bottom">#DAEBF2FC</color>
+    <color name="widget_glass_rim">#F5FFFFFF</color>
+    <color name="widget_glass_outline">#220F172A</color>
+    <color name="widget_tile_bg">#A8FFFFFF</color>
+    <color name="widget_tile_stroke">#200F172A</color>
+    <color name="widget_accent_top">#2D76F8</color>
+    <color name="widget_accent_bottom">#1D4ED8</color>
+    <color name="widget_accent_rim">#55FFFFFF</color>
+    <color name="widget_accent_soft">#1E1D4ED8</color>
+    <color name="widget_green_soft">#1E16A34A</color>
+    <color name="widget_text_primary">#0F172A</color>
+    <color name="widget_text_secondary">#334155</color>
+    <color name="widget_text_muted">#64748B</color>
+    <color name="widget_text_accent">#1D4ED8</color>
+    <color name="widget_text_green">#15803D</color>
+    <color name="widget_text_amber">#B45309</color>
+    <color name="widget_text_on_accent">#FFFFFF</color>
+    <color name="widget_dot_accent">#2563EB</color>
+    <color name="widget_dot_green">#16A34A</color>
+    <color name="widget_dot_amber">#EA580C</color>
+    <color name="widget_track_bg">#1E0F172A</color>
+    <color name="widget_track_fill">#1D4ED8</color>
+</resources>
+`
+  );
+
+  writeFileEnsureDir(
+    path.join(resDir, 'values-night', 'widget_colors.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark Mode: Smoked Obsidian Liquid Glass -->
+    <color name="widget_glass_top">#E2202736</color>
+    <color name="widget_glass_bottom">#D40F141F</color>
+    <color name="widget_glass_rim">#3BFFFFFF</color>
+    <color name="widget_glass_outline">#66000000</color>
+    <color name="widget_tile_bg">#22FFFFFF</color>
+    <color name="widget_tile_stroke">#26FFFFFF</color>
+    <color name="widget_accent_top">#3B82F6</color>
+    <color name="widget_accent_bottom">#2563EB</color>
+    <color name="widget_accent_rim">#59FFFFFF</color>
+    <color name="widget_accent_soft">#333B82F6</color>
+    <color name="widget_green_soft">#2E22C55E</color>
+    <color name="widget_text_primary">#F8FAFC</color>
+    <color name="widget_text_secondary">#CBD5E1</color>
+    <color name="widget_text_muted">#94A3B8</color>
+    <color name="widget_text_accent">#60A5FA</color>
+    <color name="widget_text_green">#4ADE80</color>
+    <color name="widget_text_amber">#FBBF24</color>
+    <color name="widget_text_on_accent">#FFFFFF</color>
+    <color name="widget_dot_accent">#60A5FA</color>
+    <color name="widget_dot_green">#4ADE80</color>
+    <color name="widget_dot_amber">#FB923C</color>
+    <color name="widget_track_bg">#2AFFFFFF</color>
+    <color name="widget_track_fill">#60A5FA</color>
+</resources>
+`
+  );
+
+  // 2. Concentric Radii & Compact Spacing (automatically matches Android 12+ system squircle radius)
+  writeFileEnsureDir(
+    path.join(resDir, 'values', 'widget_dimens.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="widget_outer_radius">22dp</dimen>
+    <dimen name="widget_inner_radius">14dp</dimen>
+    <dimen name="widget_pad">10dp</dimen>
+    <dimen name="widget_pad_slim">8dp</dimen>
+    <dimen name="widget_gap">5dp</dimen>
+</resources>
+`
+  );
+
+  writeFileEnsureDir(
+    path.join(resDir, 'values-v31', 'widget_dimens.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="widget_outer_radius">@android:dimen/system_app_widget_background_radius</dimen>
+    <dimen name="widget_inner_radius">@android:dimen/system_app_widget_inner_radius</dimen>
+</resources>
+`
+  );
+
+  // 3. System-Inherited Typography Styles (ZERO hardcoded sp overrides — follows Android system font & scaling!)
+  writeFileEnsureDir(
+    path.join(resDir, 'values', 'widget_styles.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Hero metric: inherits Android system Large typography & tabular figures -->
+    <style name="FolioWidgetHero" parent="@android:style/TextAppearance.DeviceDefault.Large">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/widget_text_primary</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- Medium metric: inherits Android system Medium typography -->
+    <style name="FolioWidgetMetric" parent="@android:style/TextAppearance.DeviceDefault.Medium">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/widget_text_primary</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- Title / Header: inherits Android system Small bold typography -->
+    <style name="FolioWidgetTitle" parent="@android:style/TextAppearance.DeviceDefault.Small">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/widget_text_primary</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- Body / Row item: inherits Android system Small typography -->
+    <style name="FolioWidgetBody" parent="@android:style/TextAppearance.DeviceDefault.Small">
+        <item name="android:textColor">@color/widget_text_primary</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- Secondary / Muted Caption: inherits Android system Small typography -->
+    <style name="FolioWidgetCaption" parent="@android:style/TextAppearance.DeviceDefault.Small">
+        <item name="android:textColor">@color/widget_text_muted</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- Action Pill Label: inherits Android system Small bold typography -->
+    <style name="FolioWidgetPillText" parent="@android:style/TextAppearance.DeviceDefault.Small">
+        <item name="android:textStyle">bold</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center</item>
+    </style>
+</resources>
+`
+  );
+
+  // 4. Layered iOS 26/27 Liquid Glass Drawables (Day & Night Adaptive)
+  writeFileEnsureDir(
+    path.join(resDir, 'drawable', 'widget_glass_card.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Subtle outer refractive glass hairline -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_glass_outline" />
+            <corners android:radius="@dimen/widget_outer_radius" />
+        </shape>
+    </item>
+    <!-- Translucent vertical frosted glass fill + bright specular inner rim -->
+    <item
+        android:top="0.75dp"
+        android:bottom="0.75dp"
+        android:left="0.75dp"
+        android:right="0.75dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="@color/widget_glass_top"
+                android:endColor="@color/widget_glass_bottom" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/widget_glass_rim" />
+            <corners android:radius="@dimen/widget_outer_radius" />
+        </shape>
+    </item>
+</layer-list>
+`
+  );
+
+  writeFileEnsureDir(
+    path.join(resDir, 'drawable', 'widget_glass_tile.xml'),
     `<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#13161B" />
-    <stroke android:width="1dp" android:color="#2C3340" />
-    <corners android:radius="20dp" />
+    <solid android:color="@color/widget_tile_bg" />
+    <stroke android:width="0.75dp" android:color="@color/widget_tile_stroke" />
+    <corners android:radius="@dimen/widget_inner_radius" />
 </shape>
 `
   );
 
   writeFileEnsureDir(
-    path.join(resDir, 'drawable', 'widget_pill_accent.xml'),
+    path.join(resDir, 'drawable', 'widget_glass_pill_accent.xml'),
     `<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#1D4ED8" />
-    <corners android:radius="12dp" />
+    <gradient
+        android:angle="270"
+        android:startColor="@color/widget_accent_top"
+        android:endColor="@color/widget_accent_bottom" />
+    <stroke android:width="0.75dp" android:color="@color/widget_accent_rim" />
+    <corners android:radius="999dp" />
 </shape>
 `
   );
 
   writeFileEnsureDir(
-    path.join(resDir, 'drawable', 'widget_pill_surface.xml'),
+    path.join(resDir, 'drawable', 'widget_glass_pill_soft.xml'),
     `<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#1E2430" />
-    <stroke android:width="1dp" android:color="#333B48" />
-    <corners android:radius="12dp" />
+    <solid android:color="@color/widget_accent_soft" />
+    <corners android:radius="999dp" />
 </shape>
 `
   );
 
   writeFileEnsureDir(
-    path.join(resDir, 'drawable', 'widget_row_bg.xml'),
+    path.join(resDir, 'drawable', 'widget_glass_pill_green.xml'),
     `<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#1A1F27" />
-    <corners android:radius="10dp" />
+    <solid android:color="@color/widget_green_soft" />
+    <corners android:radius="999dp" />
+</shape>
+`
+  );
+
+  writeFileEnsureDir(
+    path.join(resDir, 'drawable', 'widget_dot_accent.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/widget_dot_accent" />
+    <size android:width="7dp" android:height="7dp" />
+</shape>
+`
+  );
+
+  writeFileEnsureDir(
+    path.join(resDir, 'drawable', 'widget_dot_green.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/widget_dot_green" />
+    <size android:width="7dp" android:height="7dp" />
+</shape>
+`
+  );
+
+  writeFileEnsureDir(
+    path.join(resDir, 'drawable', 'widget_dot_amber.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/widget_dot_amber" />
+    <size android:width="7dp" android:height="7dp" />
 </shape>
 `
   );
@@ -185,15 +421,15 @@ export function generateAndroidWidgetsAndNotifications({ resDir, javaPkgDir, app
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape android:shape="rectangle">
-            <solid android:color="#232832" />
-            <corners android:radius="6dp" />
+            <solid android:color="@color/widget_track_bg" />
+            <corners android:radius="999dp" />
         </shape>
     </item>
     <item android:id="@android:id/progress">
         <clip>
             <shape android:shape="rectangle">
-                <solid android:color="#3B82F6" />
-                <corners android:radius="6dp" />
+                <solid android:color="@color/widget_track_fill" />
+                <corners android:radius="999dp" />
             </shape>
         </clip>
     </item>
@@ -201,7 +437,11 @@ export function generateAndroidWidgetsAndNotifications({ resDir, javaPkgDir, app
 `
   );
 
-  // 2. Widget Strings resource file (avoids clobbering Capacitor's strings.xml)
+  // 5. Generate crisp iOS 27 Liquid Glass PNG preview cards for all 10 widgets
+  //    (ensures HyperOS, MIUI, OneUI, OxygenOS, Nova & Android <12 widget pickers show real previews!)
+  generateWidgetPreviewImages(resDir, ANDROID_WIDGET_SPECS);
+
+  // 6. Widget Strings resource file (avoids clobbering Capacitor's strings.xml)
   const stringEntries = ANDROID_WIDGET_SPECS.map(
     (w) =>
       `    <string name="widget_${w.id}_label">${w.label.replace(/&/g, '&amp;')}</string>\n` +
@@ -218,7 +458,7 @@ ${stringEntries}
 `
   );
 
-  // 3. AppWidgetProviderInfo XML for all 10 widgets
+  // 7. AppWidgetProviderInfo XML for all 10 widgets (BOTH previewImage AND previewLayout!)
   for (const w of ANDROID_WIDGET_SPECS) {
     writeFileEnsureDir(
       path.join(resDir, 'xml', `widget_${w.id}_info.xml`),
@@ -226,10 +466,14 @@ ${stringEntries}
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="${w.minWidth}"
     android:minHeight="${w.minHeight}"
+    android:minResizeWidth="${w.minResizeWidth}"
+    android:minResizeHeight="${w.minResizeHeight}"
     android:targetCellWidth="${w.targetCols}"
     android:targetCellHeight="${w.targetRows}"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_${w.id}"
+    android:previewLayout="@layout/widget_${w.id}"
+    android:previewImage="@drawable/widget_preview_${w.id}"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:description="@string/widget_${w.id}_desc" />
@@ -237,434 +481,88 @@ ${stringEntries}
     );
   }
 
-  // 4. 10 RemoteViews-safe XML layouts
-  // Widget 1: Quick Capture (4x1)
+  // 8. 10 Compact, Zero-Waste, System-Scaled iOS 26/27 Liquid Glass Widget Layouts
+
+  // Widget 1: Quick Capture (4x1 — sleek full-height 4-pill glass bar, zero dead space)
   writeFileEnsureDir(
     path.join(resDir, 'layout', 'widget_quick_capture.xml'),
     `<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
-    android:orientation="vertical"
+    android:background="@drawable/widget_glass_card"
+    android:clipToOutline="true"
+    android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:padding="12dp">
+    android:padding="@dimen/widget_pad_slim">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="8dp">
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="${appName} · Quick Capture"
-            android:textColor="#F8FAFC"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:singleLine="true" />
-        <TextView
-            android:id="@+id/qc_stats"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Offline Vault"
-            android:textColor="#94A3B8"
-            android:textSize="10sp"
-            android:singleLine="true" />
-    </LinearLayout>
+    <TextView
+        android:id="@+id/btn_qc_note"
+        style="@style/FolioWidgetPillText"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginEnd="@dimen/widget_gap"
+        android:background="@drawable/widget_glass_pill_accent"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:text="+ Note"
+        android:textColor="@color/widget_text_on_accent" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal">
-        <TextView
-            android:id="@+id/btn_qc_note"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/widget_pill_accent"
-            android:gravity="center"
-            android:text="+ Note"
-            android:textColor="#FFFFFF"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/btn_qc_task"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/widget_pill_surface"
-            android:gravity="center"
-            android:text="+ Task"
-            android:textColor="#E2E8F0"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/btn_qc_ai"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/widget_pill_surface"
-            android:gravity="center"
-            android:text="AI Chat"
-            android:textColor="#E2E8F0"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/btn_qc_search"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_weight="1"
-            android:background="@drawable/widget_pill_surface"
-            android:gravity="center"
-            android:text="Search"
-            android:textColor="#E2E8F0"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+    <TextView
+        android:id="@+id/btn_qc_task"
+        style="@style/FolioWidgetPillText"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginEnd="@dimen/widget_gap"
+        android:background="@drawable/widget_glass_tile"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:text="+ Task"
+        android:textColor="@color/widget_text_primary" />
+
+    <TextView
+        android:id="@+id/btn_qc_ai"
+        style="@style/FolioWidgetPillText"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginEnd="@dimen/widget_gap"
+        android:background="@drawable/widget_glass_tile"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:text="AI Chat"
+        android:textColor="@color/widget_text_primary" />
+
+    <TextView
+        android:id="@+id/btn_qc_search"
+        style="@style/FolioWidgetPillText"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/widget_glass_tile"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:text="Search"
+        android:textColor="@color/widget_text_primary" />
 </LinearLayout>
 `
   );
 
-  // Widget 2: Recent Notes (4x2)
+  // Widget 2: Recent Notes (4x2 — compact header + 3 evenly weighted frosted glass rows)
   writeFileEnsureDir(
     path.join(resDir, 'layout', 'widget_recent_notes.xml'),
     `<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
+    android:background="@drawable/widget_glass_card"
+    android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="12dp">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="8dp">
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Recent Notes"
-            android:textColor="#F8FAFC"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/btn_rn_new"
-            android:layout_width="wrap_content"
-            android:layout_height="26dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:background="@drawable/widget_pill_accent"
-            android:gravity="center"
-            android:text="+ New"
-            android:textColor="#FFFFFF"
-            android:textSize="10sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/rn_row_1"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/widget_row_bg"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:padding="8dp"
-        android:layout_marginBottom="5dp">
-        <TextView
-            android:id="@+id/rn_title_1"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Welcome to FolioMD"
-            android:textColor="#F1F5F9"
-            android:textSize="12sp"
-            android:singleLine="true"
-            android:ellipsize="end" />
-        <TextView
-            android:id="@+id/rn_meta_1"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#94A3B8"
-            android:textSize="10sp"
-            android:layout_marginStart="6dp" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/rn_row_2"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/widget_row_bg"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:padding="8dp"
-        android:layout_marginBottom="5dp">
-        <TextView
-            android:id="@+id/rn_title_2"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="01 — Quick Setup &amp; Permissions"
-            android:textColor="#E2E8F0"
-            android:textSize="12sp"
-            android:singleLine="true"
-            android:ellipsize="end" />
-        <TextView
-            android:id="@+id/rn_meta_2"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#94A3B8"
-            android:textSize="10sp"
-            android:layout_marginStart="6dp" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/rn_row_3"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/widget_row_bg"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:padding="8dp">
-        <TextView
-            android:id="@+id/rn_title_3"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="02 — Markdown, Math &amp; Diagrams"
-            android:textColor="#E2E8F0"
-            android:textSize="12sp"
-            android:singleLine="true"
-            android:ellipsize="end" />
-        <TextView
-            android:id="@+id/rn_meta_3"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#94A3B8"
-            android:textSize="10sp"
-            android:layout_marginStart="6dp" />
-    </LinearLayout>
-</LinearLayout>
-`
-  );
-
-  // Widget 3: Pomodoro Focus (3x2)
-  writeFileEnsureDir(
-    path.join(resDir, 'layout', 'widget_pomodoro.xml'),
-    `<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
-    android:orientation="vertical"
-    android:gravity="center_vertical"
-    android:padding="12dp">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Pomodoro Focus"
-            android:textColor="#94A3B8"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/pomo_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Ready"
-            android:textColor="#60A5FA"
-            android:textSize="10sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <TextView
-        android:id="@+id/pomo_timer"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="25:00"
-        android:textColor="#F8FAFC"
-        android:textSize="30sp"
-        android:textStyle="bold"
-        android:fontFamily="monospace"
-        android:layout_marginTop="4dp" />
-
-    <TextView
-        android:id="@+id/pomo_summary"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="0 min today · 0 sessions"
-        android:textColor="#94A3B8"
-        android:textSize="11sp"
-        android:layout_marginBottom="8dp" />
-
-    <TextView
-        android:id="@+id/btn_pomo_start"
-        android:layout_width="match_parent"
-        android:layout_height="32dp"
-        android:background="@drawable/widget_pill_accent"
-        android:gravity="center"
-        android:text="Start 25m Focus"
-        android:textColor="#FFFFFF"
-        android:textSize="11sp"
-        android:textStyle="bold" />
-</LinearLayout>
-`
-  );
-
-  // Widget 4: Tasks & Deadlines (4x2)
-  writeFileEnsureDir(
-    path.join(resDir, 'layout', 'widget_deadlines.xml'),
-    `<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
-    android:orientation="vertical"
-    android:padding="12dp">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="8dp">
-        <TextView
-            android:id="@+id/dl_header"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Tasks &amp; Deadlines"
-            android:textColor="#F8FAFC"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/btn_dl_add"
-            android:layout_width="wrap_content"
-            android:layout_height="26dp"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:background="@drawable/widget_pill_accent"
-            android:gravity="center"
-            android:text="+ Add"
-            android:textColor="#FFFFFF"
-            android:textSize="10sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/dl_row_1"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/widget_row_bg"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:padding="8dp"
-        android:layout_marginBottom="5dp">
-        <TextView
-            android:id="@+id/dl_title_1"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="No upcoming deadlines yet"
-            android:textColor="#E2E8F0"
-            android:textSize="12sp"
-            android:singleLine="true"
-            android:ellipsize="end" />
-        <TextView
-            android:id="@+id/dl_due_1"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#60A5FA"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:layout_marginStart="6dp" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/dl_row_2"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/widget_row_bg"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:padding="8dp"
-        android:layout_marginBottom="5dp">
-        <TextView
-            android:id="@+id/dl_title_2"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:textColor="#E2E8F0"
-            android:textSize="12sp"
-            android:singleLine="true"
-            android:ellipsize="end" />
-        <TextView
-            android:id="@+id/dl_due_2"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#94A3B8"
-            android:textSize="10sp"
-            android:layout_marginStart="6dp" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/dl_row_3"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/widget_row_bg"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:padding="8dp">
-        <TextView
-            android:id="@+id/dl_title_3"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:textColor="#E2E8F0"
-            android:textSize="12sp"
-            android:singleLine="true"
-            android:ellipsize="end" />
-        <TextView
-            android:id="@+id/dl_due_3"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#94A3B8"
-            android:textSize="10sp"
-            android:layout_marginStart="6dp" />
-    </LinearLayout>
-</LinearLayout>
-`
-  );
-
-  // Widget 5: Daily Flashcard (4x2)
-  writeFileEnsureDir(
-    path.join(resDir, 'layout', 'widget_flashcard.xml'),
-    `<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="@dimen/widget_pad">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -672,116 +570,478 @@ ${stringEntries}
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:layout_marginBottom="6dp">
+        <ImageView
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/widget_dot_accent"
+            android:contentDescription="@null" />
         <TextView
-            android:id="@+id/fc_deck"
+            style="@style/FolioWidgetTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Daily Flashcard"
-            android:textColor="#60A5FA"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:singleLine="true" />
+            android:text="Recent Notes" />
         <TextView
-            android:id="@+id/fc_progress"
+            android:id="@+id/btn_rn_new"
+            style="@style/FolioWidgetPillText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="0/0 mastered"
-            android:textColor="#94A3B8"
-            android:textSize="10sp" />
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:background="@drawable/widget_glass_pill_accent"
+            android:text="+ New"
+            android:textColor="@color/widget_text_on_accent" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/fc_question"
+    <LinearLayout
+        android:id="@+id/rn_row_1"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="@drawable/widget_row_bg"
-        android:padding="10dp"
-        android:text="Write Term :: Definition in any note or add flashcards in Study → Flashcards."
-        android:textColor="#F1F5F9"
-        android:textSize="12sp"
-        android:maxLines="3"
-        android:ellipsize="end"
-        android:gravity="center_vertical" />
+        android:background="@drawable/widget_glass_tile"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:layout_marginBottom="@dimen/widget_gap">
+        <TextView
+            android:id="@+id/rn_title_1"
+            style="@style/FolioWidgetBody"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:text="Welcome to FolioMD" />
+        <TextView
+            android:id="@+id/rn_meta_1"
+            style="@style/FolioWidgetCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="320w"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
 
-    <TextView
-        android:id="@+id/btn_fc_study"
+    <LinearLayout
+        android:id="@+id/rn_row_2"
         android:layout_width="match_parent"
-        android:layout_height="30dp"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/widget_pill_accent"
-        android:gravity="center"
-        android:text="Review Flashcards"
-        android:textColor="#FFFFFF"
-        android:textSize="11sp"
-        android:textStyle="bold" />
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_glass_tile"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:layout_marginBottom="@dimen/widget_gap">
+        <TextView
+            android:id="@+id/rn_title_2"
+            style="@style/FolioWidgetBody"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:text="01 — Quick Setup &amp; Permissions" />
+        <TextView
+            android:id="@+id/rn_meta_2"
+            style="@style/FolioWidgetCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="410w"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/rn_row_3"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_glass_tile"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp">
+        <TextView
+            android:id="@+id/rn_title_3"
+            style="@style/FolioWidgetBody"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:text="02 — Markdown, Math &amp; Diagrams" />
+        <TextView
+            android:id="@+id/rn_meta_3"
+            style="@style/FolioWidgetCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="540w"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
 </LinearLayout>
 `
   );
 
-  // Widget 6: Pedometer & Steps (3x2)
+  // Widget 3: Pomodoro Focus (2x2 — compact square iOS Liquid Glass tile)
   writeFileEnsureDir(
-    path.join(resDir, 'layout', 'widget_pedometer.xml'),
+    path.join(resDir, 'layout', 'widget_pomodoro.xml'),
     `<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
+    android:background="@drawable/widget_glass_card"
+    android:clipToOutline="true"
     android:orientation="vertical"
-    android:gravity="center_vertical"
-    android:padding="12dp">
+    android:padding="@dimen/widget_pad">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical">
+        <ImageView
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginEnd="5dp"
+            android:src="@drawable/widget_dot_accent"
+            android:contentDescription="@null" />
         <TextView
+            style="@style/FolioWidgetCaption"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Pedometer"
-            android:textColor="#94A3B8"
-            android:textSize="11sp"
+            android:text="Focus"
             android:textStyle="bold" />
         <TextView
-            android:id="@+id/ped_pct"
+            android:id="@+id/pomo_status"
+            style="@style/FolioWidgetCaption"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="0%"
-            android:textColor="#4ADE80"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:fontFamily="monospace" />
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="@drawable/widget_glass_pill_soft"
+            android:text="Ready"
+            android:textColor="@color/widget_text_accent"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center_vertical">
+        <TextView
+            android:id="@+id/pomo_timer"
+            style="@style/FolioWidgetHero"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="25:00" />
+        <TextView
+            android:id="@+id/pomo_summary"
+            style="@style/FolioWidgetCaption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="0m · 0 sessions" />
     </LinearLayout>
 
     <TextView
-        android:id="@+id/ped_steps"
+        android:id="@+id/btn_pomo_start"
+        style="@style/FolioWidgetPillText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="0"
-        android:textColor="#F8FAFC"
-        android:textSize="28sp"
-        android:textStyle="bold"
-        android:fontFamily="monospace"
-        android:layout_marginTop="4dp" />
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:background="@drawable/widget_glass_pill_accent"
+        android:text="Start 25m"
+        android:textColor="@color/widget_text_on_accent" />
+</LinearLayout>
+`
+  );
+
+  // Widget 4: Tasks & Deadlines (4x2 — compact header + 3 evenly weighted frosted glass rows)
+  writeFileEnsureDir(
+    path.join(resDir, 'layout', 'widget_deadlines.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_glass_card"
+    android:clipToOutline="true"
+    android:orientation="vertical"
+    android:padding="@dimen/widget_pad">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="6dp">
+        <ImageView
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/widget_dot_amber"
+            android:contentDescription="@null" />
+        <TextView
+            android:id="@+id/dl_header"
+            style="@style/FolioWidgetTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Tasks &amp; Deadlines" />
+        <TextView
+            android:id="@+id/btn_dl_add"
+            style="@style/FolioWidgetPillText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:background="@drawable/widget_glass_pill_accent"
+            android:text="+ Add"
+            android:textColor="@color/widget_text_on_accent" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/dl_row_1"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_glass_tile"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:layout_marginBottom="@dimen/widget_gap">
+        <TextView
+            android:id="@+id/dl_title_1"
+            style="@style/FolioWidgetBody"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:text="All caught up — add @due() or a task" />
+        <TextView
+            android:id="@+id/dl_due_1"
+            style="@style/FolioWidgetCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/widget_text_accent"
+            android:textStyle="bold"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/dl_row_2"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_glass_tile"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:layout_marginBottom="@dimen/widget_gap">
+        <TextView
+            android:id="@+id/dl_title_2"
+            style="@style/FolioWidgetBody"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1" />
+        <TextView
+            android:id="@+id/dl_due_2"
+            style="@style/FolioWidgetCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/dl_row_3"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_glass_tile"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp">
+        <TextView
+            android:id="@+id/dl_title_3"
+            style="@style/FolioWidgetBody"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1" />
+        <TextView
+            android:id="@+id/dl_due_3"
+            style="@style/FolioWidgetCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp" />
+    </LinearLayout>
+</LinearLayout>
+`
+  );
+
+  // Widget 5: Daily Flashcard (4x2 — header + frosted prompt card + accent pill)
+  writeFileEnsureDir(
+    path.join(resDir, 'layout', 'widget_flashcard.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_glass_card"
+    android:clipToOutline="true"
+    android:orientation="vertical"
+    android:padding="@dimen/widget_pad">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="6dp">
+        <ImageView
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/widget_dot_accent"
+            android:contentDescription="@null" />
+        <TextView
+            android:id="@+id/fc_deck"
+            style="@style/FolioWidgetTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Daily Flashcard"
+            android:textColor="@color/widget_text_accent" />
+        <TextView
+            android:id="@+id/fc_progress"
+            style="@style/FolioWidgetCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="@drawable/widget_glass_pill_soft"
+            android:text="0/0"
+            android:textColor="@color/widget_text_accent"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <TextView
-        android:id="@+id/ped_goal"
+        android:id="@+id/fc_question"
+        style="@style/FolioWidgetBody"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_glass_tile"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:text="Add Term :: Definition in any note or Study → Flashcards."
+        android:maxLines="2"
+        android:gravity="center_vertical" />
+
+    <TextView
+        android:id="@+id/btn_fc_study"
+        style="@style/FolioWidgetPillText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="of 8,000 steps goal"
-        android:textColor="#94A3B8"
-        android:textSize="11sp" />
+        android:layout_marginTop="6dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:background="@drawable/widget_glass_pill_accent"
+        android:text="Review Flashcards"
+        android:textColor="@color/widget_text_on_accent" />
+</LinearLayout>
+`
+  );
+
+  // Widget 6: Pedometer & Steps (2x2 — compact square iOS Liquid Glass tile)
+  writeFileEnsureDir(
+    path.join(resDir, 'layout', 'widget_pedometer.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_glass_card"
+    android:clipToOutline="true"
+    android:orientation="vertical"
+    android:padding="@dimen/widget_pad">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <ImageView
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginEnd="5dp"
+            android:src="@drawable/widget_dot_green"
+            android:contentDescription="@null" />
+        <TextView
+            style="@style/FolioWidgetCaption"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Steps"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/ped_pct"
+            style="@style/FolioWidgetCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="@drawable/widget_glass_pill_green"
+            android:text="0%"
+            android:textColor="@color/widget_text_green"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center_vertical">
+        <TextView
+            android:id="@+id/ped_steps"
+            style="@style/FolioWidgetHero"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="0" />
+        <TextView
+            android:id="@+id/ped_goal"
+            style="@style/FolioWidgetCaption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="of 8,000 goal" />
+    </LinearLayout>
 
     <ProgressBar
         android:id="@+id/ped_bar"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="8dp"
-        android:layout_marginTop="8dp"
+        android:layout_height="6dp"
         android:layout_marginBottom="6dp"
         android:max="100"
         android:progress="0"
@@ -789,314 +1049,327 @@ ${stringEntries}
 
     <TextView
         android:id="@+id/ped_meta"
+        style="@style/FolioWidgetCaption"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="0.00 km · 0 kcal"
-        android:textColor="#CBD5E1"
-        android:textSize="11sp" />
+        android:textColor="@color/widget_text_secondary"
+        android:text="0.00 km · 0 kcal" />
 </LinearLayout>
 `
   );
 
-  // Widget 7: Vault Stats Overview (4x1)
+  // Widget 7: Vault Stats Overview (4x1 — sleek 4-tile Liquid Glass telemetry strip)
   writeFileEnsureDir(
     path.join(resDir, 'layout', 'widget_vault_stats.xml'),
     `<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
+    android:background="@drawable/widget_glass_card"
+    android:clipToOutline="true"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:padding="10dp">
+    android:padding="@dimen/widget_pad_slim">
 
     <LinearLayout
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:layout_weight="1"
+        android:layout_marginEnd="@dimen/widget_gap"
+        android:background="@drawable/widget_glass_tile"
         android:orientation="vertical"
         android:gravity="center">
         <TextView
             android:id="@+id/vs_notes"
+            style="@style/FolioWidgetMetric"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="0"
-            android:textColor="#F8FAFC"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            android:fontFamily="monospace" />
+            android:text="0" />
         <TextView
+            style="@style/FolioWidgetCaption"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Notes"
-            android:textColor="#94A3B8"
-            android:textSize="10sp" />
+            android:text="Notes" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:layout_weight="1"
+        android:layout_marginEnd="@dimen/widget_gap"
+        android:background="@drawable/widget_glass_tile"
         android:orientation="vertical"
         android:gravity="center">
         <TextView
             android:id="@+id/vs_words"
+            style="@style/FolioWidgetMetric"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="0"
-            android:textColor="#60A5FA"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            android:fontFamily="monospace" />
+            android:textColor="@color/widget_text_accent"
+            android:text="0" />
         <TextView
+            style="@style/FolioWidgetCaption"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Words"
-            android:textColor="#94A3B8"
-            android:textSize="10sp" />
+            android:text="Words" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:layout_weight="1"
+        android:layout_marginEnd="@dimen/widget_gap"
+        android:background="@drawable/widget_glass_tile"
         android:orientation="vertical"
         android:gravity="center">
         <TextView
             android:id="@+id/vs_tags"
+            style="@style/FolioWidgetMetric"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="0"
-            android:textColor="#4ADE80"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            android:fontFamily="monospace" />
+            android:textColor="@color/widget_text_green"
+            android:text="0" />
         <TextView
+            style="@style/FolioWidgetCaption"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Tags"
-            android:textColor="#94A3B8"
-            android:textSize="10sp" />
+            android:text="Tags" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
         android:layout_weight="1"
+        android:background="@drawable/widget_glass_tile"
         android:orientation="vertical"
         android:gravity="center">
         <TextView
             android:id="@+id/vs_tasks"
+            style="@style/FolioWidgetMetric"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="0"
-            android:textColor="#FBBF24"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            android:fontFamily="monospace" />
+            android:textColor="@color/widget_text_amber"
+            android:text="0" />
         <TextView
+            style="@style/FolioWidgetCaption"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Tasks"
-            android:textColor="#94A3B8"
-            android:textSize="10sp" />
+            android:text="Tasks" />
     </LinearLayout>
 </LinearLayout>
 `
   );
 
-  // Widget 8: Study Hub Launcher (4x1)
+  // Widget 8: Study Hub Launcher (4x1 — sleek full-height 4-tile Liquid Glass dock)
   writeFileEnsureDir(
     path.join(resDir, 'layout', 'widget_study_hub.xml'),
     `<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
-    android:orientation="vertical"
+    android:background="@drawable/widget_glass_card"
+    android:clipToOutline="true"
+    android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:padding="12dp">
+    android:padding="@dimen/widget_pad_slim">
 
     <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="${appName} · Workspace Shortcuts"
-        android:textColor="#94A3B8"
-        android:textSize="11sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="8dp" />
+        android:id="@+id/btn_sh_notes"
+        style="@style/FolioWidgetPillText"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginEnd="@dimen/widget_gap"
+        android:background="@drawable/widget_glass_pill_accent"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:text="Notes"
+        android:textColor="@color/widget_text_on_accent" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal">
-        <TextView
-            android:id="@+id/btn_sh_notes"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/widget_pill_accent"
-            android:gravity="center"
-            android:text="Notes"
-            android:textColor="#FFFFFF"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/btn_sh_db"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/widget_pill_surface"
-            android:gravity="center"
-            android:text="Tables"
-            android:textColor="#E2E8F0"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/btn_sh_graph"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_weight="1"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/widget_pill_surface"
-            android:gravity="center"
-            android:text="Graph"
-            android:textColor="#E2E8F0"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/btn_sh_study"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_weight="1"
-            android:background="@drawable/widget_pill_surface"
-            android:gravity="center"
-            android:text="Study"
-            android:textColor="#E2E8F0"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+    <TextView
+        android:id="@+id/btn_sh_db"
+        style="@style/FolioWidgetPillText"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginEnd="@dimen/widget_gap"
+        android:background="@drawable/widget_glass_tile"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:text="Tables"
+        android:textColor="@color/widget_text_primary" />
+
+    <TextView
+        android:id="@+id/btn_sh_graph"
+        style="@style/FolioWidgetPillText"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:layout_marginEnd="@dimen/widget_gap"
+        android:background="@drawable/widget_glass_tile"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:text="Graph"
+        android:textColor="@color/widget_text_primary" />
+
+    <TextView
+        android:id="@+id/btn_sh_study"
+        style="@style/FolioWidgetPillText"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/widget_glass_tile"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:text="Study"
+        android:textColor="@color/widget_text_primary" />
 </LinearLayout>
 `
   );
 
-  // Widget 9: Pinned Note Card (4x2)
+  // Widget 9: Pinned Note Card (4x2 — compact pill bar, crisp title + frosted inner excerpt)
   writeFileEnsureDir(
     path.join(resDir, 'layout', 'widget_pinned_note.xml'),
     `<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
+    android:background="@drawable/widget_glass_card"
+    android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="@dimen/widget_pad">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:layout_marginBottom="4dp">
+        android:layout_marginBottom="5dp">
         <TextView
+            style="@style/FolioWidgetCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="@drawable/widget_glass_pill_soft"
+            android:text="Pinned"
+            android:textColor="@color/widget_text_accent"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/pn_title"
+            style="@style/FolioWidgetTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="PINNED NOTE"
-            android:textColor="#60A5FA"
-            android:textSize="10sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/pn_updated"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Open →"
-            android:textColor="#94A3B8"
-            android:textSize="10sp" />
+            android:layout_marginStart="8dp"
+            android:text="Welcome to FolioMD" />
     </LinearLayout>
 
     <TextView
-        android:id="@+id/pn_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Welcome to FolioMD"
-        android:textColor="#F8FAFC"
-        android:textSize="14sp"
-        android:textStyle="bold"
-        android:singleLine="true"
-        android:ellipsize="end"
-        android:layout_marginBottom="4dp" />
-
-    <TextView
         android:id="@+id/pn_excerpt"
+        style="@style/FolioWidgetBody"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:text="Pin or star any note in FolioMD to keep its live summary right on your home screen."
-        android:textColor="#CBD5E1"
-        android:textSize="12sp"
-        android:maxLines="4"
-        android:ellipsize="end" />
+        android:background="@drawable/widget_glass_tile"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:text="Pin or star any note in FolioMD to keep its live summary on your home screen."
+        android:textColor="@color/widget_text_secondary"
+        android:maxLines="3" />
 </LinearLayout>
 `
   );
 
-  // Widget 10: GPA Tracker (2x2)
+  // Widget 10: GPA Tracker (2x2 — compact square iOS Liquid Glass tile)
   writeFileEnsureDir(
     path.join(resDir, 'layout', 'widget_gpa.xml'),
     `<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
+    android:background="@drawable/widget_glass_card"
+    android:clipToOutline="true"
     android:orientation="vertical"
-    android:gravity="center"
-    android:padding="12dp">
+    android:padding="@dimen/widget_pad">
 
-    <TextView
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="TERM GPA"
-        android:textColor="#94A3B8"
-        android:textSize="10sp"
-        android:textStyle="bold" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <ImageView
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginEnd="5dp"
+            android:src="@drawable/widget_dot_accent"
+            android:contentDescription="@null" />
+        <TextView
+            style="@style/FolioWidgetCaption"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="GPA"
+            android:textStyle="bold" />
+        <TextView
+            style="@style/FolioWidgetCaption"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="@drawable/widget_glass_pill_soft"
+            android:text="/ 4.0"
+            android:textColor="@color/widget_text_accent"
+            android:textStyle="bold" />
+    </LinearLayout>
 
-    <TextView
-        android:id="@+id/gpa_value"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="0.00"
-        android:textColor="#60A5FA"
-        android:textSize="32sp"
-        android:textStyle="bold"
-        android:fontFamily="monospace"
-        android:layout_marginTop="4dp" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center_vertical">
+        <TextView
+            android:id="@+id/gpa_value"
+            style="@style/FolioWidgetHero"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/widget_text_accent"
+            android:text="0.00" />
+    </LinearLayout>
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="out of 4.00"
-        android:textColor="#64748B"
-        android:textSize="10sp" />
+    <ProgressBar
+        android:id="@+id/gpa_bar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:layout_marginBottom="6dp"
+        android:max="100"
+        android:progress="0"
+        android:progressDrawable="@drawable/widget_progress_drawable" />
 
     <TextView
         android:id="@+id/gpa_meta"
-        android:layout_width="wrap_content"
+        style="@style/FolioWidgetCaption"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="0 courses · 0 cr"
-        android:textColor="#CBD5E1"
-        android:textSize="11sp"
-        android:layout_marginTop="6dp" />
+        android:textColor="@color/widget_text_secondary"
+        android:text="0 courses · 0 cr" />
 </LinearLayout>
 `
   );
 
-  // 5. FolioMDWidgetStore.java — unified state store, deep-link builder, and renderer for all 10 widgets
+  // 9. FolioMDWidgetStore.java — unified state store, deep-link builder, and renderer for all 10 widgets
   const widgetStoreJava = `package ${appId};
 
 import android.app.PendingIntent;
@@ -1204,6 +1477,13 @@ public final class FolioMDWidgetStore {
         return NumberFormat.getIntegerInstance(Locale.US).format(value);
     }
 
+    private static String fmtCompact(int value) {
+        if (value >= 10000) {
+            return String.format(Locale.US, "%.1fk", value / 1000.0);
+        }
+        return fmtInt(value);
+    }
+
     public static void updateWidget(Context ctx, AppWidgetManager mgr, int[] appWidgetIds, String widgetId) {
         JSONObject state = loadState(ctx);
         for (int id : appWidgetIds) {
@@ -1219,9 +1499,6 @@ public final class FolioMDWidgetStore {
 
         if ("quick_capture".equals(widgetId)) {
             RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_quick_capture);
-            int notes = s.optInt("totalNotes", 0);
-            int words = s.optInt("totalWords", 0);
-            rv.setTextViewText(R.id.qc_stats, notes > 0 ? notes + " notes · " + fmtInt(words) + "w" : "Offline Vault");
             rv.setOnClickPendingIntent(R.id.btn_qc_note, buildDeepLinkIntent(ctx, "new-note", baseReq + 1));
             rv.setOnClickPendingIntent(R.id.btn_qc_task, buildDeepLinkIntent(ctx, "new-task", baseReq + 2));
             rv.setOnClickPendingIntent(R.id.btn_qc_ai, buildDeepLinkIntent(ctx, "ai-capture", baseReq + 3));
@@ -1268,8 +1545,8 @@ public final class FolioMDWidgetStore {
             int totalSessions = pomo != null ? pomo.optInt("totalSessions", 0) : 0;
             rv.setTextViewText(R.id.pomo_status, status);
             rv.setTextViewText(R.id.pomo_timer, timeText);
-            rv.setTextViewText(R.id.pomo_summary, todayMin + " min today · " + totalSessions + " sessions");
-            rv.setOnClickPendingIntent(R.id.widget_root, buildDeepLinkIntent(ctx, "pomodoro", baseReq + 1));
+            rv.setTextViewText(R.id.pomo_summary, todayMin + "m · " + totalSessions + " sessions");
+            rv.setOnClickPendingIntent(android.R.id.background, buildDeepLinkIntent(ctx, "pomodoro", baseReq + 1));
             rv.setOnClickPendingIntent(R.id.btn_pomo_start, buildDeepLinkIntent(ctx, "pomodoro-start", baseReq + 2));
             return rv;
         }
@@ -1277,7 +1554,7 @@ public final class FolioMDWidgetStore {
         if ("deadlines".equals(widgetId)) {
             RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_deadlines);
             int openTasks = s.optInt("openTasks", 0);
-            rv.setTextViewText(R.id.dl_header, openTasks > 0 ? "Tasks & Deadlines (" + openTasks + ")" : "Tasks & Deadlines");
+            rv.setTextViewText(R.id.dl_header, openTasks > 0 ? "Tasks (" + openTasks + ")" : "Tasks & Deadlines");
             rv.setOnClickPendingIntent(R.id.btn_dl_add, buildDeepLinkIntent(ctx, "new-task", baseReq + 1));
             JSONArray items = s.optJSONArray("upcomingDeadlines");
             int[] rowIds = new int[] { R.id.dl_row_1, R.id.dl_row_2, R.id.dl_row_3 };
@@ -1292,7 +1569,7 @@ public final class FolioMDWidgetStore {
                     rv.setOnClickPendingIntent(rowIds[i], buildDeepLinkIntent(ctx, "timeline", baseReq + 20 + i));
                 } else if (i == 0) {
                     rv.setViewVisibility(rowIds[i], View.VISIBLE);
-                    rv.setTextViewText(titleIds[i], "All caught up — add @due() or a deadline");
+                    rv.setTextViewText(titleIds[i], "All caught up — add @due() or a task");
                     rv.setTextViewText(dueIds[i], "");
                     rv.setOnClickPendingIntent(rowIds[i], buildDeepLinkIntent(ctx, "timeline", baseReq + 20));
                 } else {
@@ -1309,13 +1586,13 @@ public final class FolioMDWidgetStore {
             String front = fc != null ? fc.optString("front", "") : "";
             int total = fc != null ? fc.optInt("totalCards", 0) : 0;
             int mastered = fc != null ? fc.optInt("masteredCards", 0) : 0;
-            rv.setTextViewText(R.id.fc_deck, deck.isEmpty() ? "Daily Flashcard" : "Flashcard · " + deck);
-            rv.setTextViewText(R.id.fc_progress, mastered + "/" + total + " mastered");
+            rv.setTextViewText(R.id.fc_deck, deck.isEmpty() ? "Daily Flashcard" : deck);
+            rv.setTextViewText(R.id.fc_progress, mastered + "/" + total);
             rv.setTextViewText(
                 R.id.fc_question,
-                front.isEmpty() ? "Add cards with Term :: Definition in any note or tap below." : front
+                front.isEmpty() ? "Add cards with Term :: Definition in any note." : front
             );
-            rv.setOnClickPendingIntent(R.id.widget_root, buildDeepLinkIntent(ctx, "flashcards", baseReq + 1));
+            rv.setOnClickPendingIntent(android.R.id.background, buildDeepLinkIntent(ctx, "flashcards", baseReq + 1));
             rv.setOnClickPendingIntent(R.id.btn_fc_study, buildDeepLinkIntent(ctx, "flashcards", baseReq + 2));
             return rv;
         }
@@ -1329,21 +1606,21 @@ public final class FolioMDWidgetStore {
             String dist = ped != null ? ped.optString("distanceKm", "0.00") : "0.00";
             int kcal = ped != null ? ped.optInt("calories", 0) : 0;
             rv.setTextViewText(R.id.ped_steps, fmtInt(steps));
-            rv.setTextViewText(R.id.ped_goal, "of " + fmtInt(goal) + " steps goal");
+            rv.setTextViewText(R.id.ped_goal, "of " + fmtInt(goal) + " goal");
             rv.setTextViewText(R.id.ped_pct, pct + "%");
             rv.setProgressBar(R.id.ped_bar, 100, Math.min(100, Math.max(0, pct)), false);
             rv.setTextViewText(R.id.ped_meta, dist + " km · " + kcal + " kcal");
-            rv.setOnClickPendingIntent(R.id.widget_root, buildDeepLinkIntent(ctx, "pedometer", baseReq + 1));
+            rv.setOnClickPendingIntent(android.R.id.background, buildDeepLinkIntent(ctx, "pedometer", baseReq + 1));
             return rv;
         }
 
         if ("vault_stats".equals(widgetId)) {
             RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_vault_stats);
-            rv.setTextViewText(R.id.vs_notes, fmtInt(s.optInt("totalNotes", 0)));
-            rv.setTextViewText(R.id.vs_words, fmtInt(s.optInt("totalWords", 0)));
-            rv.setTextViewText(R.id.vs_tags, fmtInt(s.optInt("totalTags", 0)));
-            rv.setTextViewText(R.id.vs_tasks, fmtInt(s.optInt("openTasks", 0)));
-            rv.setOnClickPendingIntent(R.id.widget_root, buildDeepLinkIntent(ctx, "explorer", baseReq + 1));
+            rv.setTextViewText(R.id.vs_notes, fmtCompact(s.optInt("totalNotes", 0)));
+            rv.setTextViewText(R.id.vs_words, fmtCompact(s.optInt("totalWords", 0)));
+            rv.setTextViewText(R.id.vs_tags, fmtCompact(s.optInt("totalTags", 0)));
+            rv.setTextViewText(R.id.vs_tasks, fmtCompact(s.optInt("openTasks", 0)));
+            rv.setOnClickPendingIntent(android.R.id.background, buildDeepLinkIntent(ctx, "explorer", baseReq + 1));
             return rv;
         }
 
@@ -1367,7 +1644,7 @@ public final class FolioMDWidgetStore {
             rv.setTextViewText(R.id.pn_title, title);
             rv.setTextViewText(R.id.pn_excerpt, excerpt);
             rv.setOnClickPendingIntent(
-                R.id.widget_root,
+                android.R.id.background,
                 buildDeepLinkIntent(ctx, noteId.isEmpty() ? "editor" : "open-note/" + Uri.encode(noteId), baseReq + 1)
             );
             return rv;
@@ -1379,9 +1656,16 @@ public final class FolioMDWidgetStore {
             String val = gpa != null ? gpa.optString("value", "0.00") : "0.00";
             int courseCount = gpa != null ? gpa.optInt("courseCount", 0) : 0;
             int credits = gpa != null ? gpa.optInt("credits", 0) : 0;
+            int barPct = 0;
+            try {
+                barPct = (int) Math.round(Math.min(4.0, Math.max(0.0, Double.parseDouble(val))) * 25.0);
+            } catch (Exception ignored) {
+                barPct = 0;
+            }
             rv.setTextViewText(R.id.gpa_value, val);
+            rv.setProgressBar(R.id.gpa_bar, 100, barPct, false);
             rv.setTextViewText(R.id.gpa_meta, courseCount + " courses · " + credits + " cr");
-            rv.setOnClickPendingIntent(R.id.widget_root, buildDeepLinkIntent(ctx, "gpa", baseReq + 1));
+            rv.setOnClickPendingIntent(android.R.id.background, buildDeepLinkIntent(ctx, "gpa", baseReq + 1));
             return rv;
         }
 
@@ -1391,7 +1675,7 @@ public final class FolioMDWidgetStore {
 `;
   writeFileEnsureDir(path.join(javaPkgDir, 'FolioMDWidgetStore.java'), widgetStoreJava);
 
-  // 6. Generate the 10 lean AppWidgetProvider subclasses
+  // 10. Generate the 10 lean AppWidgetProvider subclasses
   for (const w of ANDROID_WIDGET_SPECS) {
     const providerJava = `package ${appId};
 
@@ -1410,7 +1694,7 @@ public class ${w.className} extends AppWidgetProvider {
     writeFileEnsureDir(path.join(javaPkgDir, `${w.className}.java`), providerJava);
   }
 
-  // 7. FolioMDNotificationReceiver.java — 3 Android channels + AlarmManager background scheduling + Boot restore
+  // 11. FolioMDNotificationReceiver.java — 3 Android channels + AlarmManager background scheduling + Boot restore
   const notifReceiverJava = `package ${appId};
 
 import android.Manifest;
@@ -1492,10 +1776,13 @@ public class FolioMDNotificationReceiver extends BroadcastReceiver {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, channelId)
             .setSmallIcon(R.drawable.ic_stat_foliomd)
+            .setColor(0xFF1D4ED8)
             .setContentTitle(title != null && !title.isEmpty() ? title : "${appName}")
             .setContentText(body != null ? body : "")
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body != null ? body : ""))
             .setPriority(CHANNEL_STUDY.equals(channelId) ? NotificationCompat.PRIORITY_DEFAULT : NotificationCompat.PRIORITY_HIGH)
+            .setCategory(CHANNEL_POMODORO.equals(channelId) ? NotificationCompat.CATEGORY_ALARM : NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(tapIntent)
             .setAutoCancel(true);
 
@@ -1632,6 +1919,6 @@ public class FolioMDNotificationReceiver extends BroadcastReceiver {
   writeFileEnsureDir(path.join(javaPkgDir, 'FolioMDNotificationReceiver.java'), notifReceiverJava);
 
   console.log(
-    `✓ Generated ${ANDROID_WIDGET_SPECS.length} Android home-screen widgets & 3-channel scheduled notification receiver`
+    `✓ Generated ${ANDROID_WIDGET_SPECS.length} iOS-27 Liquid Glass Android widgets (adaptive day/night, system-scaled typography, previewLayout + previewImage PNGs) & 3-channel notifications`
   );
 }
