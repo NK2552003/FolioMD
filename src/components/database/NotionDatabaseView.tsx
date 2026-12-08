@@ -28,7 +28,11 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { COVER_PRESETS, PAGE_ICON_PRESETS } from '../../data/notionData';
+import {
+  COVER_PRESETS,
+  DATABASE_STARTER_BLUEPRINTS,
+  PAGE_ICON_PRESETS,
+} from '../../data/notionData';
 import type {
   DatabaseColumn,
   DatabaseColumnType,
@@ -274,16 +278,19 @@ export const NotionDatabaseView: React.FC<NotionDatabaseViewProps> = ({
       } else if (col.type === 'checkbox') {
         cells[col.id] = 'false';
       } else if (col.type === 'date') {
-        cells[col.id] = new Date().toISOString().slice(0, 10);
+        const now = new Date();
+        cells[col.id] = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       } else {
         cells[col.id] = '';
       }
     }
+    const nowLocal = new Date();
+    const localIso = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
     onAddRow(activeDb.id, {
       title: newRowTitle.trim(),
       icon: tpl?.icon || PAGE_ICON_PRESETS[activeDb.rows.length % PAGE_ICON_PRESETS.length],
       cover: tpl?.cover || COVER_PRESETS[activeDb.rows.length % COVER_PRESETS.length].id,
-      body: tpl?.defaultBody || `## Notes\n- Created ${new Date().toISOString().slice(0, 10)}`,
+      body: tpl?.defaultBody || `## Notes\n- Created ${localIso}`,
       cells,
     });
     setNewRowTitle('');
@@ -691,6 +698,56 @@ export const NotionDatabaseView: React.FC<NotionDatabaseViewProps> = ({
                 </button>
               </div>
             </form>
+          )}
+
+          {!activeDb && !showNewDb && (
+            <div className="p-6 sm:p-8 rounded-3xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] space-y-5">
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 text-xs font-mono text-[#1D4ED8] dark:text-[#60A5FA]">
+                  <Database className="w-3.5 h-3.5" />
+                  <span>6-VIEW OFFLINE DATABASES</span>
+                </div>
+                <h2 className="text-lg font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                  Create Your First Workspace Database
+                </h2>
+                <p className="text-xs text-[#475569] dark:text-[#94A3B8] max-w-xl leading-relaxed">
+                  Your workspace starts clean with no dummy entries. Start from a quick blueprint below or create a custom database with Table, Kanban Board, Gallery, Calendar, Gantt, and List views.
+                </p>
+              </div>
+
+              <div className="grid sm:grid-cols-3 gap-3">
+                {DATABASE_STARTER_BLUEPRINTS.map((bp) => (
+                  <button
+                    key={bp.id}
+                    type="button"
+                    onClick={() => {
+                      const created = onCreateDatabase(bp.name, bp.icon, bp.description);
+                      handleSelectDb(created);
+                    }}
+                    className="p-4 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-white dark:bg-[#0B0D10] hover:border-[#1D4ED8] dark:hover:border-[#3B82F6] text-left space-y-2 transition-colors"
+                  >
+                    <div className="text-xl">{bp.icon}</div>
+                    <div className="text-sm font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                      {bp.name}
+                    </div>
+                    <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+                      {bp.description}
+                    </p>
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowNewDb(true)}
+                  className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:bg-[#1E40AF] transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create Custom Blank Database</span>
+                </button>
+              </div>
+            </div>
           )}
 
           {activeDb && (

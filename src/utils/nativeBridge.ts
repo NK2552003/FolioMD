@@ -4,7 +4,10 @@
  * Capacitor 9's SystemBars plugin, falling back cleanly on Web/PWA.
  */
 
+import type { AndroidWidgetId } from '../types/vault';
+
 export type NativePermState = 'granted' | 'prompt' | 'denied' | 'unsupported';
+export type NotificationChannelKey = 'reminders' | 'pomodoro' | 'study';
 
 export interface AppPermissionSnapshot {
   notifications: NativePermState;
@@ -16,13 +19,116 @@ export interface AppPermissionSnapshot {
 }
 
 export interface IncomingNativeIntent {
-  type: 'file' | 'share';
+  type: 'file' | 'share' | 'deeplink';
   fileName?: string;
   mimeType?: string;
   content?: string;
   title?: string;
   url?: string;
+  route?: string;
+  param?: string;
 }
+
+export interface ScheduledReminderPayload {
+  id: string;
+  title: string;
+  body: string;
+  triggerAtMs: number;
+  channel: NotificationChannelKey;
+  deepLink: string;
+}
+
+export interface AndroidWidgetCatalogItem {
+  id: AndroidWidgetId;
+  name: string;
+  size: string;
+  category: 'Capture' | 'Notes' | 'Study' | 'Overview';
+  description: string;
+  deepLink: string;
+}
+
+export const ANDROID_WIDGET_CATALOG: AndroidWidgetCatalogItem[] = [
+  {
+    id: 'quick_capture',
+    name: 'Quick Capture Bar',
+    size: '4×1',
+    category: 'Capture',
+    description: 'One-tap New Note, New Task, AI Chat Capture, and Vault Search straight from home screen.',
+    deepLink: 'new-note',
+  },
+  {
+    id: 'recent_notes',
+    name: 'Recent Notes List',
+    size: '4×2',
+    category: 'Notes',
+    description: 'Displays your 3 most recent or starred Markdown notes with word counts and instant open.',
+    deepLink: 'editor',
+  },
+  {
+    id: 'pomodoro',
+    name: 'Pomodoro Focus Timer',
+    size: '3×2',
+    category: 'Study',
+    description: 'Live countdown status, today’s focus minutes, session counter, and Start 25m Focus CTA.',
+    deepLink: 'pomodoro-start',
+  },
+  {
+    id: 'deadlines',
+    name: 'Tasks & Deadlines',
+    size: '4×2',
+    category: 'Study',
+    description: 'Tracks upcoming @due tasks, @remind alerts, and exam milestones with quick + Add button.',
+    deepLink: 'timeline',
+  },
+  {
+    id: 'flashcard',
+    name: 'Daily Flashcard Prompt',
+    size: '4×2',
+    category: 'Study',
+    description: 'Surfaces an active spaced-repetition card prompt, deck name, and mastery progress.',
+    deepLink: 'flashcards',
+  },
+  {
+    id: 'pedometer',
+    name: 'Pedometer & Active Breaks',
+    size: '3×2',
+    category: 'Study',
+    description: 'Today’s steps, native goal progress bar, distance (km), and active energy (kcal).',
+    deepLink: 'pedometer',
+  },
+  {
+    id: 'vault_stats',
+    name: 'Vault Overview Strip',
+    size: '4×1',
+    category: 'Overview',
+    description: 'Live 4-metric strip showing total Notes, Words, Tags, and Open Tasks at a glance.',
+    deepLink: 'explorer',
+  },
+  {
+    id: 'study_hub',
+    name: 'Workspace Launcher Dock',
+    size: '4×1',
+    category: 'Overview',
+    description: '4 direct launchers to Notes, Databases, Knowledge Graph, and the Study Suite.',
+    deepLink: 'study',
+  },
+  {
+    id: 'pinned_note',
+    name: 'Pinned Note Card',
+    size: '4×2',
+    category: 'Notes',
+    description: 'Shows your pinned or starred note title plus a live multi-line excerpt on home screen.',
+    deepLink: 'editor',
+  },
+  {
+    id: 'gpa',
+    name: 'Term GPA Progress',
+    size: '2×2',
+    category: 'Study',
+    description: 'Compact academic tile displaying live cumulative GPA (/ 4.00), courses, and credits.',
+    deepLink: 'gpa',
+  },
+];
 
 interface FolioMDNativePlugin {
   checkPermissions(): Promise<{
@@ -35,7 +141,27 @@ interface FolioMDNativePlugin {
   requestMotionPermission(): Promise<{ status: NativePermState; hasAccelerometer?: boolean }>;
   requestStoragePermission(): Promise<{ status: NativePermState }>;
   openAppSettings(): Promise<void>;
-  showNotification(options: { title: string; body: string }): Promise<{ shown: boolean }>;
+  openNotificationSettings(): Promise<void>;
+  showNotification(options: {
+    title: string;
+    body: string;
+    channel?: NotificationChannelKey;
+    deepLink?: string;
+  }): Promise<{ shown: boolean }>;
+  scheduleNotification(options: {
+    id: string;
+    title: string;
+    body: string;
+    triggerAtMs: number;
+    channel?: NotificationChannelKey;
+    deepLink?: string;
+  }): Promise<{ scheduled: boolean }>;
+  cancelNotification(options: { id: string }): Promise<void>;
+  syncScheduledReminders(options: { itemsJson: string }): Promise<{ scheduledCount: number }>;
+  syncWidgetState(options: { stateJson: string }): Promise<{ synced: boolean }>;
+  pinWidget(options: { widgetId: AndroidWidgetId }): Promise<{ requested: boolean }>;
+  getWidgetSupport(): Promise<{ canPin: boolean; installed: Record<string, number> }>;
+  fetchTextUrl(options: { url: string }): Promise<{ ok: boolean; text?: string; status?: number; error?: string }>;
   setSystemBarStyle(options: { isDark: boolean; backgroundColor: string }): Promise<void>;
   saveFile(options: {
     base64: string;
@@ -268,15 +394,37 @@ export async function openNativeAppSettings(): Promise<boolean> {
   return false;
 }
 
+export async function openNativeNotificationSettings(): Promise<boolean> {
+  const plugin = getNativePlugin();
+  if (isNativeAndroid() && plugin?.openNotificationSettings) {
+    try {
+      await plugin.openNotificationSettings();
+      return true;
+    } catch {
+      return openNativeAppSettings();
+    }
+  }
+  return openNativeAppSettings();
+}
+
 /**
- * Safely displays a notification on both native Android and Web/PWA.
- * Never throws `TypeError: Illegal constructor` on Android Chrome/WebView.
+ * Safely displays a notification on both native Android (with channel + tap deep-link)
+ * and Web/PWA. Never throws `TypeError: Illegal constructor` on Android Chrome/WebView.
  */
-export async function showSafeNotification(title: string, body: string): Promise<boolean> {
+export async function showSafeNotification(
+  title: string,
+  body: string,
+  options?: { channel?: NotificationChannelKey; deepLink?: string }
+): Promise<boolean> {
   const plugin = getNativePlugin();
   if (isNativeAndroid() && plugin?.showNotification) {
     try {
-      const res = await plugin.showNotification({ title, body });
+      const res = await plugin.showNotification({
+        title,
+        body,
+        channel: options?.channel || 'reminders',
+        deepLink: options?.deepLink || 'editor',
+      });
       return Boolean(res?.shown);
     } catch {
       return false;
@@ -303,6 +451,116 @@ export async function showSafeNotification(title: string, body: string): Promise
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function scheduleNativeNotification(
+  payload: ScheduledReminderPayload
+): Promise<boolean> {
+  const plugin = getNativePlugin();
+  if (!isNativeAndroid() || !plugin?.scheduleNotification) return false;
+  try {
+    const res = await plugin.scheduleNotification(payload);
+    return Boolean(res?.scheduled);
+  } catch {
+    return false;
+  }
+}
+
+export async function cancelNativeNotification(id: string): Promise<void> {
+  const plugin = getNativePlugin();
+  if (!isNativeAndroid() || !plugin?.cancelNotification) return;
+  try {
+    await plugin.cancelNotification({ id });
+  } catch {
+    // ignore
+  }
+}
+
+export async function syncNativeScheduledReminders(
+  items: ScheduledReminderPayload[]
+): Promise<number> {
+  const plugin = getNativePlugin();
+  if (!isNativeAndroid() || !plugin?.syncScheduledReminders) return 0;
+  try {
+    const res = await plugin.syncScheduledReminders({ itemsJson: JSON.stringify(items) });
+    return res?.scheduledCount ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function syncNativeWidgetState(snapshot: Record<string, unknown>): Promise<boolean> {
+  const plugin = getNativePlugin();
+  if (!isNativeAndroid() || !plugin?.syncWidgetState) return false;
+  try {
+    const res = await plugin.syncWidgetState({ stateJson: JSON.stringify(snapshot) });
+    return Boolean(res?.synced);
+  } catch {
+    return false;
+  }
+}
+
+export async function pinAndroidWidget(widgetId: AndroidWidgetId): Promise<boolean> {
+  const plugin = getNativePlugin();
+  if (!isNativeAndroid() || !plugin?.pinWidget) return false;
+  try {
+    const res = await plugin.pinWidget({ widgetId });
+    return Boolean(res?.requested);
+  } catch {
+    return false;
+  }
+}
+
+export async function getAndroidWidgetSupport(): Promise<{
+  canPin: boolean;
+  installed: Record<string, number>;
+}> {
+  const plugin = getNativePlugin();
+  if (!isNativeAndroid() || !plugin?.getWidgetSupport) {
+    return { canPin: false, installed: {} };
+  }
+  try {
+    const res = await plugin.getWidgetSupport();
+    return {
+      canPin: Boolean(res?.canPin),
+      installed: res?.installed || {},
+    };
+  } catch {
+    return { canPin: false, installed: {} };
+  }
+}
+
+/**
+ * Fetches remote UTF-8 text (e.g. raw GitHub .md URLs).
+ * Uses native Android HttpURLConnection first to avoid WebView CORS blocks,
+ * with standard fetch() fallback on Web/PWA.
+ */
+export async function fetchTextUrlSafely(rawUrl: string): Promise<string | null> {
+  const safe = sanitizeExternalUrl(rawUrl);
+  if (!safe || !/^https?:\/\//i.test(safe)) return null;
+
+  const plugin = getNativePlugin();
+  if (isNativeAndroid() && plugin?.fetchTextUrl) {
+    try {
+      const res = await plugin.fetchTextUrl({ url: safe });
+      if (res?.ok && typeof res.text === 'string') {
+        return res.text;
+      }
+    } catch {
+      // fall through to fetch()
+    }
+  }
+
+  try {
+    const resp = await fetch(safe, {
+      headers: { Accept: 'text/plain, text/markdown, */*' },
+    });
+    if (!resp.ok) return null;
+    const text = await resp.text();
+    return text.length > 0 ? text : null;
+  } catch {
+    return null;
   }
 }
 

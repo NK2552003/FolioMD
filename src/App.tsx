@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bot,
   Calendar,
@@ -17,34 +17,84 @@ import {
   Sun,
 } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { NotionDatabaseView } from './components/database/NotionDatabaseView';
-import { ExportNoteModal } from './components/editor/ExportNoteModal';
 import { MarkdownEditor } from './components/editor/MarkdownEditor';
 import { FileExplorer } from './components/explorer/FileExplorer';
-import { KnowledgeGraph } from './components/graph/KnowledgeGraph';
-import { OnboardingModal } from './components/onboarding/OnboardingModal';
-import { SettingsHub } from './components/settings/SettingsHub';
-import { StudentToolkit } from './components/student/StudentToolkit';
-import { StudyTimeline } from './components/student/StudyTimeline';
-import {
-  AiChatCaptureModal,
-  AiChatSuggestionBanner,
-} from './components/widgets/AiChatCaptureModal';
-import { CommandPalette } from './components/widgets/CommandPalette';
+import type { SettingsTab } from './components/settings/SettingsHub';
 import { FloatingPomodoro } from './components/widgets/FloatingPomodoro';
 import { OfflineIndicator, PWAInstallButton } from './components/widgets/PWAWidgets';
 import type { NoteTemplate } from './data/templates';
 import { useVaultStore } from './hooks/useVaultStore';
 import type { AppSection, DetectedAiChat, EditorViewMode, StudySubTab } from './types/vault';
 import { detectAndParseAiChat } from './utils/aiChatDetector';
+import { stripExtension } from './utils/autoDetect';
 import {
+  cancelNativeNotification,
   consumePendingNativeIntent,
   dispatchAppBack,
   exitNativeApp,
   isNativeAndroid,
+  scheduleNativeNotification,
   showSafeNotification,
+  syncNativeScheduledReminders,
+  syncNativeWidgetState,
   type IncomingNativeIntent,
 } from './utils/nativeBridge';
+import {
+  extractSharedMarkdownUrl,
+  fetchRemoteMarkdownContent,
+  resolveRemoteMarkdownUrl,
+} from './utils/remoteMarkdownFetcher';
+
+const NotionDatabaseView = lazy(() =>
+  import('./components/database/NotionDatabaseView').then((m) => ({ default: m.NotionDatabaseView }))
+);
+const KnowledgeGraph = lazy(() =>
+  import('./components/graph/KnowledgeGraph').then((m) => ({ default: m.KnowledgeGraph }))
+);
+const StudyTimeline = lazy(() =>
+  import('./components/student/StudyTimeline').then((m) => ({ default: m.StudyTimeline }))
+);
+const StudentToolkit = lazy(() =>
+  import('./components/student/StudentToolkit').then((m) => ({ default: m.StudentToolkit }))
+);
+const SettingsHub = lazy(() =>
+  import('./components/settings/SettingsHub').then((m) => ({ default: m.SettingsHub }))
+);
+const ExportNoteModal = lazy(() =>
+  import('./components/editor/ExportNoteModal').then((m) => ({ default: m.ExportNoteModal }))
+);
+const AiChatCaptureModal = lazy(() =>
+  import('./components/widgets/AiChatCaptureModal').then((m) => ({ default: m.AiChatCaptureModal }))
+);
+const AiChatSuggestionBanner = lazy(() =>
+  import('./components/widgets/AiChatCaptureModal').then((m) => ({
+    default: m.AiChatSuggestionBanner,
+  }))
+);
+const OnboardingModal = lazy(() =>
+  import('./components/onboarding/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
+const CommandPalette = lazy(() =>
+  import('./components/widgets/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+
+function localDateLabel(): string {
+  const d = new Date();
+  return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function localTodayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function LazyViewFallback() {
+  return (
+    <div className="h-full w-full flex items-center justify-center safe-pt-content safe-pb-content text-xs text-[#64748B]">
+      Loading workspace...
+    </div>
+  );
+}
 
 const POMODORO_DURATIONS = {
   focus: 25 * 60,
@@ -60,6 +110,7 @@ export default function App() {
   const vault = useVaultStore();
 
   const [section, setSection] = useState<AppSection>('editor');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [selectedDatabaseId, setSelectedDatabaseId] = useState<string | null>(null);
   const [studySubTab, setStudySubTab] = useState<StudySubTab>('flashcards');
   const [editorMode, setEditorMode] = useState<EditorViewMode>(() =>
@@ -74,21 +125,28 @@ export default function App() {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const scrollPosMapRef = useRef<WeakMap<EventTarget, number>>(new WeakMap());
   const lastBackPressRef = useRef<number>(0);
+  const stepGoalNotifiedDateRef = useRef<string>('');
   const vaultRef = useRef(vault);
   vaultRef.current = vault;
 
-  // Android AI App Auto-Detection & Capture Modal state
-  const [detectedAiChat, setDetectedAiChat] = useState<DetectedAiChat | null>(null);
-  const [aiModalOpen, setAiModalOpen] = useState(false);
-  const [aiModalInitial, setAiModalInitial] = useState<DetectedAiChat | null>(null);
+  // Fetches raw Markdown content from a GitHub/GitLab/direct .md link and saves the content (not the URL)
+  const importRemoteMarkdownUrl = useCallback(async (rawUrl: string): Promise<boolean> => {
+    const resolved = resolveRemoteMarkdownUrl(rawUrl);
+    if (!resolved) return false;
+    vaultRef.current.showToast(`Fetching ${resolved.fileName}...`);
+    const fetched = await fetchRemoteMarkdownContent(resolved);
+    if (!fetched) {
+      vaultRef.current.showToast(`Could not download ${resolved.fileName} — check connection`);
+      return false;
+    }
+    vaultRef.current.createFile(fetched.fileName, null, fetched.content);
+    setSection('editor');
+    setEditorMode('read');
+    vaultRef.current.showToast(`Imported ${fetched.fileName} into vault`);
+    return true;
+  }, []);
 
-  // Persistent Pomodoro timer state
-  const [pomodoroMode, setPomodoroMode] = useState<'focus' | 'short' | 'long'>('focus');
-  const [pomodoroSec, setPomodoroSec] = useState(POMODORO_DURATIONS.focus);
-  const [pomodoroRunning, setPomodoroRunning] = useState(false);
-  const [showFloatingTimer, setShowFloatingTimer] = useState(false);
-
-  // Android PWA Share Target listener: auto-detects AI app shares (?share_text=...&share_title=...&share_url=...)
+  // Android PWA Share Target listener: fetches .md links directly or auto-detects AI app shares
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const shareTitle = params.get('share_title') || undefined;
@@ -96,18 +154,32 @@ export default function App() {
     const shareUrl = params.get('share_url') || undefined;
 
     if (shareText.trim() || shareUrl) {
-      const combined = shareText.trim() || `${shareTitle || 'Shared Thread'}\n${shareUrl || ''}`;
-      const detected = detectAndParseAiChat(combined, shareTitle, shareUrl, true);
-      if (detected) {
-        setDetectedAiChat(detected);
-      }
-      // Clean URL query params without reloading
+      const combined = shareText.trim() || `${shareTitle || ''}\n${shareUrl || ''}`.trim();
       const cleanUrl = `${window.location.origin}${window.location.pathname}${window.location.hash}`;
       window.history.replaceState({}, document.title, cleanUrl);
-    }
-  }, []);
 
-  // Global paste listener (when not typing in an input/textarea): auto-detect AI chats copied from Android apps
+      const remoteMd = extractSharedMarkdownUrl(combined, shareUrl);
+      if (remoteMd) {
+        void importRemoteMarkdownUrl(remoteMd.originalUrl);
+        return;
+      }
+
+      const detected = detectAndParseAiChat(combined, shareTitle, shareUrl, false);
+      if (detected) {
+        setDetectedAiChat(detected);
+      } else if (combined) {
+        const safeTitle = (shareTitle || `Shared Note ${localDateLabel()}`)
+          .replace(/[\\/:*?"<>|]/g, '')
+          .slice(0, 64)
+          .trim();
+        vaultRef.current.createFile(`${safeTitle || 'Shared Note'}.md`, null, combined);
+        setSection('editor');
+        setEditorMode('read');
+      }
+    }
+  }, [importRemoteMarkdownUrl]);
+
+  // Global paste listener (when not typing in an input/textarea): imports .md URLs or detects AI chats
   useEffect(() => {
     const onGlobalPaste = (e: ClipboardEvent) => {
       const activeEl = document.activeElement;
@@ -121,6 +193,11 @@ export default function App() {
       }
       const pasted = e.clipboardData?.getData('text/plain') || '';
       if (!pasted.trim()) return;
+      const remoteMd = extractSharedMarkdownUrl(pasted);
+      if (remoteMd) {
+        void importRemoteMarkdownUrl(remoteMd.originalUrl);
+        return;
+      }
       const detected = detectAndParseAiChat(pasted, undefined, undefined, false);
       if (detected) {
         setDetectedAiChat(detected);
@@ -128,7 +205,7 @@ export default function App() {
     };
     window.addEventListener('paste', onGlobalPaste);
     return () => window.removeEventListener('paste', onGlobalPaste);
-  }, []);
+  }, [importRemoteMarkdownUrl]);
 
   // OS File Handler (PWA LaunchQueue API: opens .md files tapped anywhere on Android/Desktop)
   useEffect(() => {
@@ -181,10 +258,85 @@ export default function App() {
     };
   }, []);
 
-  // Native Android Open-With (.md/.txt) & Share-To intent handler
+  // Android AI App Auto-Detection & Capture Modal state
+  const [detectedAiChat, setDetectedAiChat] = useState<DetectedAiChat | null>(null);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [aiModalInitial, setAiModalInitial] = useState<DetectedAiChat | null>(null);
+
+  // Persistent Pomodoro timer state
+  const [pomodoroMode, setPomodoroMode] = useState<'focus' | 'short' | 'long'>('focus');
+  const [pomodoroSec, setPomodoroSec] = useState(POMODORO_DURATIONS.focus);
+  const pomodoroSecRef = useRef(pomodoroSec);
+  pomodoroSecRef.current = pomodoroSec;
+  const [pomodoroRunning, setPomodoroRunning] = useState(false);
+  const [showFloatingTimer, setShowFloatingTimer] = useState(false);
+
+  // Route deep-links from all 10 Android home-screen widgets & native notifications
+  const handleDeepLink = useCallback((route: string, param?: string) => {
+    const r = (route || '').toLowerCase();
+    if (r === 'new-note') {
+      vaultRef.current.createFile(`Note ${localDateLabel()}.md`, null);
+      setSection('editor');
+      setEditorMode(window.innerWidth >= 1024 ? 'split' : 'edit');
+    } else if (r === 'new-task' || r === 'timeline') {
+      setSection('timeline');
+    } else if (r === 'ai-capture') {
+      setAiModalOpen(true);
+    } else if (r === 'search') {
+      setCommandOpen(true);
+    } else if (r === 'open-note' && param) {
+      vaultRef.current.openFile(param);
+      setSection('editor');
+      setEditorMode('read');
+    } else if (r === 'pomodoro' || r === 'pomodoro-start') {
+      setStudySubTab('pomodoro');
+      setSection('study');
+      if (r === 'pomodoro-start') {
+        setPomodoroMode('focus');
+        setPomodoroSec(POMODORO_DURATIONS.focus);
+        setPomodoroRunning(true);
+        setShowFloatingTimer(true);
+      }
+    } else if (r === 'flashcards') {
+      setStudySubTab('flashcards');
+      setSection('study');
+    } else if (r === 'pedometer') {
+      setStudySubTab('pedometer');
+      setSection('study');
+    } else if (r === 'gpa') {
+      setStudySubTab('gpa');
+      setSection('study');
+    } else if (r === 'study') {
+      setSection('study');
+    } else if (r === 'databases') {
+      setSection('database');
+    } else if (r === 'graph') {
+      setSection('graph');
+    } else if (r === 'explorer') {
+      if (window.innerWidth < 1024) {
+        setSection('explorer');
+      } else {
+        setSidebarOpen(true);
+        setSection('editor');
+      }
+    } else if (r === 'widgets') {
+      setSettingsTab('widgets');
+      setSection('settings');
+    } else if (r === 'settings') {
+      setSection('settings');
+    } else {
+      setSection('editor');
+    }
+  }, []);
+
+  // Native Android Open-With (.md/.txt), Share-To (including remote .md link content fetch), & Widget/Notification Deep-Links
   useEffect(() => {
     const handleIncomingIntent = (intent: IncomingNativeIntent | null) => {
       if (!intent) return;
+      if (intent.type === 'deeplink') {
+        handleDeepLink(intent.route || 'editor', intent.param);
+        return;
+      }
       if (intent.type === 'file' && typeof intent.content === 'string') {
         const name = (intent.fileName || 'Shared Note.md').trim();
         const fileObj = new File([intent.content], name, {
@@ -192,18 +344,32 @@ export default function App() {
         });
         void vaultRef.current.importDeviceFiles([fileObj]).then(() => {
           setSection('editor');
+          setEditorMode('read');
         });
       } else if (intent.type === 'share') {
         const text = (intent.content || '').trim();
-        const combined = text || `${intent.title || 'Shared Note'}\n${intent.url || ''}`.trim();
+        const combined = text || `${intent.title || ''}\n${intent.url || ''}`.trim();
         if (!combined) return;
-        const detected = detectAndParseAiChat(combined, intent.title, intent.url, true);
+
+        // If the shared link points to a .md file (e.g. GitHub blob/raw .md), fetch & save its content directly!
+        const remoteMd = extractSharedMarkdownUrl(combined, intent.url);
+        if (remoteMd) {
+          void importRemoteMarkdownUrl(remoteMd.originalUrl);
+          return;
+        }
+
+        // Only open AI Chat Capture if an actual AI app signature / conversation pattern matches
+        const detected = detectAndParseAiChat(combined, intent.title, intent.url, false);
         if (detected) {
           setDetectedAiChat(detected);
         } else {
-          const title = (intent.title || 'Shared Note').replace(/[\\/:*?"<>|]/g, '').trim();
-          vaultRef.current.createFile(`${title || 'Shared Note'}.md`, null, combined);
+          const cleanTitle = (intent.title || `Shared Note ${localDateLabel()}`)
+            .replace(/[\\/:*?"<>|]/g, '')
+            .slice(0, 64)
+            .trim();
+          vaultRef.current.createFile(`${cleanTitle || 'Shared Note'}.md`, null, combined);
           setSection('editor');
+          setEditorMode('read');
         }
       }
     };
@@ -216,7 +382,7 @@ export default function App() {
     };
     window.addEventListener('foliomd:intent', onNativeIntentEvent);
     return () => window.removeEventListener('foliomd:intent', onNativeIntentEvent);
-  }, []);
+  }, [handleDeepLink, importRemoteMarkdownUrl]);
 
   // Native Android hardware/gesture Back button handler
   useEffect(() => {
@@ -323,13 +489,40 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [pomodoroRunning]);
 
+  // Schedule or cancel native background alarm when Pomodoro starts/pauses on Android
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    const enabled = vault.settings.notifications?.pomodoroAlertsEnabled !== false;
+    const remainingSec = pomodoroSecRef.current;
+    if (pomodoroRunning && enabled && remainingSec > 5) {
+      const title =
+        pomodoroMode === 'focus' ? 'FolioMD Focus Complete' : 'FolioMD Break Complete';
+      const body =
+        pomodoroMode === 'focus'
+          ? 'Great 25m focus session! Take a quick walk break.'
+          : 'Break finished — ready for your next focus sprint.';
+      void scheduleNativeNotification({
+        id: 'pomodoro-active',
+        title,
+        body,
+        triggerAtMs: Date.now() + remainingSec * 1000,
+        channel: 'pomodoro',
+        deepLink: 'pomodoro',
+      });
+    } else if (!pomodoroRunning) {
+      void cancelNativeNotification('pomodoro-active');
+    }
+  }, [pomodoroRunning, pomodoroMode, vault.settings.notifications?.pomodoroAlertsEnabled]);
+
   // Handle Pomodoro completion outside state updater (safe in StrictMode & native Android)
   useEffect(() => {
     if (!pomodoroRunning || pomodoroSec > 0) return;
     setPomodoroRunning(false);
     setPomodoroSec(POMODORO_DURATIONS[pomodoroMode]);
+    void cancelNativeNotification('pomodoro-active');
+    const currentVault = vaultRef.current;
+    const alertsEnabled = currentVault.settings.notifications?.pomodoroAlertsEnabled !== false;
     if (pomodoroMode === 'focus') {
-      const currentVault = vaultRef.current;
       const activeFm = currentVault.activeFile
         ? currentVault.vaultIndex.byFileId[currentVault.activeFile.id]?.frontmatter
         : undefined;
@@ -338,12 +531,193 @@ export default function App() {
         typeof activeFm?.course === 'string' ? activeFm.course : 'Study',
         currentVault.activeFile?.name || 'Focus Session'
       );
+      if (alertsEnabled) {
+        void showSafeNotification(
+          'FolioMD Focus Complete',
+          'Great 25m focus session! Take a quick walk break.',
+          { channel: 'pomodoro', deepLink: 'pomodoro' }
+        );
+      }
+    } else if (alertsEnabled) {
       void showSafeNotification(
-        'FolioMD Focus Complete',
-        'Great 25m focus session! Take a quick walk break.'
+        'FolioMD Break Complete',
+        'Break finished — ready to start your next focus sprint.',
+        { channel: 'pomodoro', deepLink: 'pomodoro' }
       );
     }
   }, [pomodoroRunning, pomodoroSec, pomodoroMode]);
+
+  // Sync upcoming @remind() entries to native Android AlarmManager
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    const enabled = vault.settings.notifications?.remindersEnabled !== false;
+    if (!enabled) {
+      void syncNativeScheduledReminders([]);
+      return;
+    }
+    const now = Date.now();
+    const upcoming = vault.scheduledReminders
+      .filter((r) => r.triggerAtMs > now + 2000)
+      .slice(0, 35)
+      .map((r) => ({
+        id: r.id,
+        title: `Reminder: ${r.label}`,
+        body: `From note "${r.fileName}" (${r.date} ${r.time})`,
+        triggerAtMs: r.triggerAtMs,
+        channel: 'reminders' as const,
+        deepLink: `open-note/${encodeURIComponent(r.fileId)}`,
+      }));
+    void syncNativeScheduledReminders(upcoming);
+  }, [vault.scheduledReminders, vault.settings.notifications?.remindersEnabled]);
+
+  // Step Goal reached celebration notification (fires once per local day)
+  useEffect(() => {
+    if (vault.settings.notifications?.stepGoalAlertsEnabled === false) return;
+    const today = localTodayIso();
+    const todaySteps = vault.pedometerDays.find((d) => d.date === today)?.steps || 0;
+    if (
+      todaySteps >= vault.settings.stepGoal &&
+      vault.settings.stepGoal > 0 &&
+      stepGoalNotifiedDateRef.current !== today
+    ) {
+      stepGoalNotifiedDateRef.current = today;
+      void showSafeNotification(
+        'Daily Step Goal Reached!',
+        `You hit ${todaySteps.toLocaleString()} steps today — great active study break.`,
+        { channel: 'study', deepLink: 'pedometer' }
+      );
+    }
+  }, [vault.pedometerDays, vault.settings.stepGoal, vault.settings.notifications?.stepGoalAlertsEnabled]);
+
+  // Debounced live state sync to all 10 Android Home-Screen Widgets
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    const timer = window.setTimeout(() => {
+      const today = localTodayIso();
+      const totalWords = Object.values(vault.vaultIndex.byFileId).reduce(
+        (sum, a) => sum + (a?.wordCount || 0),
+        0
+      );
+      const totalTags = Object.keys(vault.vaultIndex.allTags).length;
+      const openTasks = vault.allTimelineEvents.filter((e) => !e.completed).length;
+
+      const sortedRecent = [...vault.files]
+        .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt - a.updatedAt)
+        .slice(0, 3)
+        .map((f) => ({
+          id: f.id,
+          title: `${f.icon ? `${f.icon} ` : ''}${stripExtension(f.name)}`,
+          meta: `${vault.vaultIndex.byFileId[f.id]?.wordCount || 0}w`,
+        }));
+
+      const pinnedFile =
+        vault.files.find((f) => f.pinned) ||
+        vault.files.find((f) => f.starred) ||
+        vault.activeFile ||
+        vault.files[0];
+      const pinnedExcerpt = pinnedFile
+        ? (vault.vaultIndex.byFileId[pinnedFile.id]?.bodyContent || pinnedFile.content)
+            .replace(/^#+\s+/gm, '')
+            .replace(/[`*_>#[\]]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 180)
+        : '';
+
+      const upcomingDeadlines = vault.allTimelineEvents
+        .filter((e) => !e.completed)
+        .slice(0, 3)
+        .map((e) => ({
+          title: e.title,
+          dueLabel: e.dueDate === today ? 'Today' : e.dueDate < today ? 'Overdue' : e.dueDate.slice(5),
+          course: e.course,
+        }));
+
+      const todayFocusMin = vault.pomodoroSessions
+        .filter((s) => s.date === today)
+        .reduce((sum, s) => sum + s.durationMin, 0);
+
+      const masteredCards = vault.allFlashcards.filter(
+        (c) => (vault.cardReviews[c.id]?.reps || 0) >= 2
+      ).length;
+      const nextCard = vault.allFlashcards[0];
+
+      const todayPed = vault.pedometerDays.find((d) => d.date === today) || { steps: 0, activeMin: 0 };
+      const pedPct = Math.min(100, Math.round((todayPed.steps / Math.max(1, vault.settings.stepGoal)) * 100));
+
+      const totalCredits = vault.courses.reduce((s, c) => s + c.credits, 0);
+      const gpaVal =
+        totalCredits > 0
+          ? vault.courses.reduce((acc, c) => {
+              const totalW = c.components.reduce((s, x) => s + x.weight, 0) || 100;
+              const pct = c.components.reduce((s, x) => s + (x.score * x.weight) / totalW, 0);
+              const pts =
+                pct >= 93 ? 4.0 : pct >= 90 ? 3.7 : pct >= 87 ? 3.3 : pct >= 83 ? 3.0 : pct >= 80 ? 2.7 : pct >= 77 ? 2.3 : pct >= 73 ? 2.0 : pct >= 70 ? 1.7 : pct >= 60 ? 1.0 : 0.0;
+              return acc + pts * c.credits;
+            }, 0) / totalCredits
+          : 0;
+
+      const mm = String(Math.floor(pomodoroSec / 60)).padStart(2, '0');
+      const ss = String(pomodoroSec % 60).padStart(2, '0');
+
+      void syncNativeWidgetState({
+        theme: vault.theme,
+        totalNotes: vault.files.length,
+        totalWords,
+        totalTags,
+        openTasks,
+        recentNotes: sortedRecent,
+        pinnedNote: pinnedFile
+          ? {
+              id: pinnedFile.id,
+              title: stripExtension(pinnedFile.name),
+              excerpt: pinnedExcerpt || 'Tap to open in FolioMD.',
+            }
+          : null,
+        upcomingDeadlines,
+        pomodoro: {
+          status: pomodoroRunning ? (pomodoroMode === 'focus' ? 'Focusing' : 'Break') : 'Ready',
+          timeText: `${mm}:${ss}`,
+          todayMinutes: todayFocusMin,
+          totalSessions: vault.pomodoroSessions.length,
+        },
+        flashcard: {
+          deck: nextCard?.deck || '',
+          front: nextCard?.front || '',
+          totalCards: vault.allFlashcards.length,
+          masteredCards,
+        },
+        pedometer: {
+          steps: todayPed.steps,
+          goal: vault.settings.stepGoal,
+          percent: pedPct,
+          distanceKm: (todayPed.steps * 0.00076).toFixed(2),
+          calories: Math.round(todayPed.steps * 0.042),
+        },
+        gpa: {
+          value: gpaVal.toFixed(2),
+          courseCount: vault.courses.length,
+          credits: totalCredits,
+        },
+      });
+    }, 500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    vault.theme,
+    vault.files,
+    vault.activeFile,
+    vault.vaultIndex,
+    vault.allTimelineEvents,
+    vault.pomodoroSessions,
+    vault.allFlashcards,
+    vault.cardReviews,
+    vault.pedometerDays,
+    vault.settings.stepGoal,
+    vault.courses,
+    pomodoroRunning,
+    pomodoroMode,
+  ]);
 
   const handlePomodoroMode = (m: 'focus' | 'short' | 'long') => {
     setPomodoroRunning(false);
@@ -352,9 +726,7 @@ export default function App() {
   };
 
   const handleUseTemplate = (tpl: NoteTemplate) => {
-    const uniqueName = `${tpl.defaultFileName.replace(/\.md$/, '')} (${new Date()
-      .toISOString()
-      .slice(5, 10)}).md`;
+    const uniqueName = `${tpl.defaultFileName.replace(/\.md$/, '')} (${localTodayIso().slice(5)}).md`;
     vault.createFile(uniqueName, null, tpl.content);
     setSection('editor');
     setEditorMode(window.innerWidth >= 1024 ? 'split' : 'edit');
@@ -543,10 +915,7 @@ export default function App() {
               type="button"
               whileTap={{ scale: 0.88 }}
               onClick={() => {
-                vault.createFile(
-                  `Note ${new Date().toISOString().slice(5, 16).replace('T', ' ')}.md`,
-                  null
-                );
+                vault.createFile(`Note ${localDateLabel()}.md`, null);
                 setSection('editor');
                 setEditorMode(window.innerWidth >= 1024 ? 'split' : 'edit');
               }}
@@ -668,32 +1037,34 @@ export default function App() {
                 )}
 
                 {section === 'database' && (
-                  <NotionDatabaseView
-                    databases={vault.databases}
-                    initialDatabaseId={selectedDatabaseId}
-                    files={vault.files}
-                    theme={vault.theme}
-                    onCreateDatabase={vault.createDatabase}
-                    onDeleteDatabase={vault.deleteDatabase}
-                    onAddRow={vault.addDatabaseRow}
-                    onUpdateRow={vault.updateDatabaseRow}
-                    onUpdateCell={vault.updateDatabaseCell}
-                    onDeleteRow={vault.deleteDatabaseRow}
-                    onAddColumn={vault.addDatabaseColumn}
-                    onDeleteColumn={vault.deleteDatabaseColumn}
-                    onAddView={vault.addDatabaseView}
-                    onDeleteView={vault.deleteDatabaseView}
-                    onAddTemplate={vault.addDatabaseTemplate}
-                    onDeleteTemplate={vault.deleteDatabaseTemplate}
-                    onOpenNoteByTitle={(title) => {
-                      vault.openOrCreateByTitle(title);
-                      setSection('editor');
-                    }}
-                    onCreateNoteFromRow={(title, body) => {
-                      vault.createFile(`${title.replace(/\.md$/i, '')}.md`, null, body);
-                      setSection('editor');
-                    }}
-                  />
+                  <Suspense fallback={<LazyViewFallback />}>
+                    <NotionDatabaseView
+                      databases={vault.databases}
+                      initialDatabaseId={selectedDatabaseId}
+                      files={vault.files}
+                      theme={vault.theme}
+                      onCreateDatabase={vault.createDatabase}
+                      onDeleteDatabase={vault.deleteDatabase}
+                      onAddRow={vault.addDatabaseRow}
+                      onUpdateRow={vault.updateDatabaseRow}
+                      onUpdateCell={vault.updateDatabaseCell}
+                      onDeleteRow={vault.deleteDatabaseRow}
+                      onAddColumn={vault.addDatabaseColumn}
+                      onDeleteColumn={vault.deleteDatabaseColumn}
+                      onAddView={vault.addDatabaseView}
+                      onDeleteView={vault.deleteDatabaseView}
+                      onAddTemplate={vault.addDatabaseTemplate}
+                      onDeleteTemplate={vault.deleteDatabaseTemplate}
+                      onOpenNoteByTitle={(title) => {
+                        vault.openOrCreateByTitle(title);
+                        setSection('editor');
+                      }}
+                      onCreateNoteFromRow={(title, body) => {
+                        vault.createFile(`${title.replace(/\.md$/i, '')}.md`, null, body);
+                        setSection('editor');
+                      }}
+                    />
+                  </Suspense>
                 )}
 
                 {section === 'editor' && (!vault.activeFile || !activeAnalytics) && (
@@ -812,106 +1183,122 @@ export default function App() {
                       vault.addDatabaseRow(dbId, { title, icon: '📝', cells });
                     }}
                     onOpenDatabases={() => setSection('database')}
+                    onImportRemoteMarkdownUrl={(url) => void importRemoteMarkdownUrl(url)}
                   />
                 )}
 
                 {section === 'graph' && (
-                  <KnowledgeGraph
-                    vaultIndex={vault.vaultIndex}
-                    activeFileId={vault.activeFileId}
-                    theme={vault.theme}
-                    onOpenFile={(id) => {
-                      vault.openFile(id);
-                      setSection('editor');
-                    }}
-                    onCreateUnresolved={(title) => {
-                      vault.openOrCreateByTitle(title);
-                      setSection('editor');
-                    }}
-                  />
+                  <Suspense fallback={<LazyViewFallback />}>
+                    <KnowledgeGraph
+                      vaultIndex={vault.vaultIndex}
+                      activeFileId={vault.activeFileId}
+                      theme={vault.theme}
+                      onOpenFile={(id) => {
+                        vault.openFile(id);
+                        setSection('editor');
+                      }}
+                      onCreateUnresolved={(title) => {
+                        vault.openOrCreateByTitle(title);
+                        setSection('editor');
+                      }}
+                    />
+                  </Suspense>
                 )}
 
                 {section === 'timeline' && (
-                  <StudyTimeline
-                    events={vault.allTimelineEvents}
-                    onAddEvent={vault.addStudyEvent}
-                    onToggleEvent={vault.toggleStudyEvent}
-                    onUpdateEventStatus={vault.updateStudyEventStatus}
-                    onDeleteEvent={vault.deleteStudyEvent}
-                    onOpenSourceFile={(id) => {
-                      vault.openFile(id);
-                      setSection('editor');
-                    }}
-                  />
+                  <Suspense fallback={<LazyViewFallback />}>
+                    <StudyTimeline
+                      events={vault.allTimelineEvents}
+                      onAddEvent={vault.addStudyEvent}
+                      onToggleEvent={vault.toggleStudyEvent}
+                      onUpdateEventStatus={vault.updateStudyEventStatus}
+                      onDeleteEvent={vault.deleteStudyEvent}
+                      onOpenSourceFile={(id) => {
+                        vault.openFile(id);
+                        setSection('editor');
+                      }}
+                    />
+                  </Suspense>
                 )}
 
                 {section === 'study' && (
-                  <StudentToolkit
-                    activeSubTab={studySubTab}
-                    onChangeSubTab={setStudySubTab}
-                    flashcards={vault.allFlashcards}
-                    cardReviews={vault.cardReviews}
-                    onAddManualCard={vault.addManualCard}
-                    onDeleteManualCard={vault.deleteManualCard}
-                    onRateCard={vault.rateFlashcard}
-                    pomodoroMode={pomodoroMode}
-                    pomodoroSec={pomodoroSec}
-                    pomodoroRunning={pomodoroRunning}
-                    pomodoroSessions={vault.pomodoroSessions}
-                    onPomodoroMode={handlePomodoroMode}
-                    onPomodoroToggle={() => {
-                      setPomodoroRunning((r) => !r);
-                      setShowFloatingTimer(true);
-                    }}
-                    onPomodoroReset={() => {
-                      setPomodoroRunning(false);
-                      setPomodoroSec(POMODORO_DURATIONS[pomodoroMode]);
-                    }}
-                    onLogPomodoroNow={() => {
-                      const activeFm = vault.activeFile
-                        ? vault.vaultIndex.byFileId[vault.activeFile.id]?.frontmatter
-                        : undefined;
-                      vault.logPomodoroSession(
-                        Math.max(
-                          1,
-                          Math.round((POMODORO_DURATIONS[pomodoroMode] - pomodoroSec) / 60) || 25
-                        ),
-                        typeof activeFm?.course === 'string' ? activeFm.course : 'Study',
-                        vault.activeFile?.name || 'Study Session'
-                      );
-                    }}
-                    pedometerDays={vault.pedometerDays}
-                    stepGoal={vault.settings.stepGoal}
-                    onAddSteps={vault.addSteps}
-                    onResetTodaySteps={vault.resetTodaySteps}
-                    onUpdateStepGoal={(goal) => vault.updateSettings({ stepGoal: goal })}
-                    onUseTemplate={handleUseTemplate}
-                    citations={vault.citations}
-                    onAddCitation={vault.addCitation}
-                    onDeleteCitation={vault.deleteCitation}
-                    onInsertCitationInNote={handleInsertCitation}
-                    courses={vault.courses}
-                    onAddCourse={vault.addCourse}
-                    onUpdateCourse={vault.updateCourse}
-                    onDeleteCourse={vault.deleteCourse}
-                  />
+                  <Suspense fallback={<LazyViewFallback />}>
+                    <StudentToolkit
+                      activeSubTab={studySubTab}
+                      onChangeSubTab={setStudySubTab}
+                      flashcards={vault.allFlashcards}
+                      cardReviews={vault.cardReviews}
+                      onAddManualCard={vault.addManualCard}
+                      onDeleteManualCard={vault.deleteManualCard}
+                      onRateCard={vault.rateFlashcard}
+                      pomodoroMode={pomodoroMode}
+                      pomodoroSec={pomodoroSec}
+                      pomodoroRunning={pomodoroRunning}
+                      pomodoroSessions={vault.pomodoroSessions}
+                      onPomodoroMode={handlePomodoroMode}
+                      onPomodoroToggle={() => {
+                        setPomodoroRunning((r) => !r);
+                        setShowFloatingTimer(true);
+                      }}
+                      onPomodoroReset={() => {
+                        setPomodoroRunning(false);
+                        setPomodoroSec(POMODORO_DURATIONS[pomodoroMode]);
+                      }}
+                      onLogPomodoroNow={() => {
+                        const activeFm = vault.activeFile
+                          ? vault.vaultIndex.byFileId[vault.activeFile.id]?.frontmatter
+                          : undefined;
+                        vault.logPomodoroSession(
+                          Math.max(
+                            1,
+                            Math.round((POMODORO_DURATIONS[pomodoroMode] - pomodoroSec) / 60) || 25
+                          ),
+                          typeof activeFm?.course === 'string' ? activeFm.course : 'Study',
+                          vault.activeFile?.name || 'Study Session'
+                        );
+                      }}
+                      pedometerDays={vault.pedometerDays}
+                      stepGoal={vault.settings.stepGoal}
+                      onAddSteps={vault.addSteps}
+                      onResetTodaySteps={vault.resetTodaySteps}
+                      onUpdateStepGoal={(goal) => vault.updateSettings({ stepGoal: goal })}
+                      onUseTemplate={handleUseTemplate}
+                      citations={vault.citations}
+                      onAddCitation={vault.addCitation}
+                      onDeleteCitation={vault.deleteCitation}
+                      onInsertCitationInNote={handleInsertCitation}
+                      courses={vault.courses}
+                      onAddCourse={vault.addCourse}
+                      onUpdateCourse={vault.updateCourse}
+                      onDeleteCourse={vault.deleteCourse}
+                    />
+                  </Suspense>
                 )}
 
                 {section === 'settings' && (
-                  <SettingsHub
-                    settings={vault.settings}
-                    readerPrefs={vault.readerPrefs}
-                    fileCount={vault.files.length}
-                    versionCount={totalVersionsCount}
-                    activeFileName={vault.activeFile?.name}
-                    onUpdateSettings={vault.updateSettings}
-                    onUpdateReaderPrefs={vault.updateReaderPrefs}
-                    onOpenExportModal={() => setExportModalOpen(true)}
-                    onExportVaultZip={vault.exportVaultZip}
-                    onResetVault={vault.resetStarterVault}
-                    onReplayOnboarding={vault.replayOnboarding}
-                    onShowToast={vault.showToast}
-                  />
+                  <Suspense fallback={<LazyViewFallback />}>
+                    <SettingsHub
+                      settings={vault.settings}
+                      readerPrefs={vault.readerPrefs}
+                      fileCount={vault.files.length}
+                      versionCount={totalVersionsCount}
+                      activeFileName={vault.activeFile?.name}
+                      scheduledReminders={vault.scheduledReminders}
+                      initialTab={settingsTab}
+                      onOpenNoteById={(fileId) => {
+                        vault.openFile(fileId);
+                        setSection('editor');
+                        setEditorMode('read');
+                      }}
+                      onUpdateSettings={vault.updateSettings}
+                      onUpdateReaderPrefs={vault.updateReaderPrefs}
+                      onOpenExportModal={() => setExportModalOpen(true)}
+                      onExportVaultZip={vault.exportVaultZip}
+                      onResetVault={vault.resetStarterVault}
+                      onReplayOnboarding={vault.replayOnboarding}
+                      onShowToast={vault.showToast}
+                    />
+                  </Suspense>
                 )}
               </motion.div>
             </AnimatePresence>
@@ -941,10 +1328,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    vault.createFile(
-                      `Note ${new Date().toISOString().slice(5, 16).replace('T', ' ')}.md`,
-                      null
-                    );
+                    vault.createFile(`Note ${localDateLabel()}.md`, null);
                     setSection('editor');
                     setEditorMode('edit');
                     setMobileFabOpen(false);
@@ -1139,46 +1523,55 @@ export default function App() {
           </div>
         </motion.nav>
 
-        {/* Auto-Detected AI App Chat Save Suggestion Banner */}
-        <AiChatSuggestionBanner
-          chat={detectedAiChat}
-          activeFileName={vault.activeFile?.name}
-          onSaveNote={(chat) => {
-            vault.saveAiChatAsNote(chat);
-            setDetectedAiChat(null);
-            setSection('editor');
-          }}
-          onAppend={(chat) => {
-            vault.appendAiChatToActiveNote(chat);
-            setDetectedAiChat(null);
-            setSection('editor');
-          }}
-          onReview={(chat) => {
-            setAiModalInitial(chat);
-            setAiModalOpen(true);
-            setDetectedAiChat(null);
-          }}
-          onDismiss={() => setDetectedAiChat(null)}
-        />
+        {/* Auto-Detected AI App Chat Save Suggestion Banner (lazy-loaded on detection) */}
+        {detectedAiChat && (
+          <Suspense fallback={null}>
+            <AiChatSuggestionBanner
+              chat={detectedAiChat}
+              activeFileName={vault.activeFile?.name}
+              onSaveNote={(chat) => {
+                vault.saveAiChatAsNote(chat);
+                setDetectedAiChat(null);
+                setSection('editor');
+              }}
+              onAppend={(chat) => {
+                vault.appendAiChatToActiveNote(chat);
+                setDetectedAiChat(null);
+                setSection('editor');
+              }}
+              onReview={(chat) => {
+                setAiModalInitial(chat);
+                setAiModalOpen(true);
+                setDetectedAiChat(null);
+              }}
+              onDismiss={() => setDetectedAiChat(null)}
+            />
+          </Suspense>
+        )}
 
-        {/* AI App Chat Capture & Review Modal */}
-        <AiChatCaptureModal
-          open={aiModalOpen}
-          initialChat={aiModalInitial}
-          activeFileName={vault.activeFile?.name}
-          onClose={() => {
-            setAiModalOpen(false);
-            setAiModalInitial(null);
-          }}
-          onSaveAsNote={(chat, title, course) => {
-            vault.saveAiChatAsNote(chat, title, course);
-            setSection('editor');
-          }}
-          onAppendToActive={(chat) => {
-            vault.appendAiChatToActiveNote(chat);
-            setSection('editor');
-          }}
-        />
+        {/* AI App Chat Capture & Review Modal (lazy-loaded on open) */}
+        {aiModalOpen && (
+          <Suspense fallback={null}>
+            <AiChatCaptureModal
+              open={aiModalOpen}
+              initialChat={aiModalInitial}
+              activeFileName={vault.activeFile?.name}
+              onClose={() => {
+                setAiModalOpen(false);
+                setAiModalInitial(null);
+              }}
+              onSaveAsNote={(chat, title, course) => {
+                vault.saveAiChatAsNote(chat, title, course);
+                setSection('editor');
+              }}
+              onAppendToActive={(chat) => {
+                vault.appendAiChatToActiveNote(chat);
+                setSection('editor');
+              }}
+              onImportRemoteMarkdownUrl={importRemoteMarkdownUrl}
+            />
+          </Suspense>
+        )}
 
         {/* Reusable Floating Widgets */}
         <FloatingPomodoro
@@ -1198,42 +1591,52 @@ export default function App() {
           onHide={() => setShowFloatingTimer(false)}
         />
 
-        <CommandPalette
-          open={commandOpen}
-          onClose={() => setCommandOpen(false)}
-          files={vault.files}
-          theme={vault.theme}
-          onSelectFile={vault.openFile}
-          onCreateFile={(name) => vault.createFile(name, null)}
-          onNavigate={setSection}
-          onToggleTheme={vault.toggleTheme}
-          onExportZip={vault.exportVaultZip}
-          onOpenExportNote={() => setExportModalOpen(true)}
-          onOpenAiCapture={() => {
-            setAiModalInitial(detectedAiChat);
-            setAiModalOpen(true);
-          }}
-        />
-
-        {vault.activeFile && activeAnalytics && (
-          <ExportNoteModal
-            open={exportModalOpen}
-            file={vault.activeFile}
-            allFiles={vault.files}
-            mediaAssets={vault.mediaAssets}
-            analytics={activeAnalytics}
-            readerPrefs={vault.readerPrefs}
-            onClose={() => setExportModalOpen(false)}
-            onShowToast={vault.showToast}
-          />
+        {commandOpen && (
+          <Suspense fallback={null}>
+            <CommandPalette
+              open={commandOpen}
+              onClose={() => setCommandOpen(false)}
+              files={vault.files}
+              theme={vault.theme}
+              onSelectFile={vault.openFile}
+              onCreateFile={(name) => vault.createFile(name, null)}
+              onNavigate={setSection}
+              onToggleTheme={vault.toggleTheme}
+              onExportZip={vault.exportVaultZip}
+              onOpenExportNote={() => setExportModalOpen(true)}
+              onOpenAiCapture={() => {
+                setAiModalInitial(detectedAiChat);
+                setAiModalOpen(true);
+              }}
+            />
+          </Suspense>
         )}
 
-        <OnboardingModal
-          open={!vault.onboardingComplete}
-          settings={vault.settings}
-          onUpdateSettings={vault.updateSettings}
-          onFinish={vault.completeOnboarding}
-        />
+        {exportModalOpen && vault.activeFile && activeAnalytics && (
+          <Suspense fallback={null}>
+            <ExportNoteModal
+              open={exportModalOpen}
+              file={vault.activeFile}
+              allFiles={vault.files}
+              mediaAssets={vault.mediaAssets}
+              analytics={activeAnalytics}
+              readerPrefs={vault.readerPrefs}
+              onClose={() => setExportModalOpen(false)}
+              onShowToast={vault.showToast}
+            />
+          </Suspense>
+        )}
+
+        {!vault.onboardingComplete && (
+          <Suspense fallback={null}>
+            <OnboardingModal
+              open={!vault.onboardingComplete}
+              settings={vault.settings}
+              onUpdateSettings={vault.updateSettings}
+              onFinish={vault.completeOnboarding}
+            />
+          </Suspense>
+        )}
 
         <OfflineIndicator />
 

@@ -64,13 +64,16 @@ function resolveAppName() {
   return 'App';
 }
 
+const VERSION_TAG_RE = /^v\d+\.\d+\.\d+(?:[-.]?[a-zA-Z0-9]+)*$/;
+const VERSION_VALUE_RE = /^\d+\.\d+\.\d+(?:[-.]?[a-zA-Z0-9]+)*$/;
+
 function getSemverTags() {
   const out = git(['tag', '--list', '--sort=-v:refname'], true);
   if (!out) return [];
   return out
     .split(/\r?\n/)
     .map((t) => t.trim())
-    .filter((t) => /^v\d+\.\d+\.\d+$/.test(t));
+    .filter((t) => VERSION_TAG_RE.test(t));
 }
 
 function getHeadSemverTag() {
@@ -80,8 +83,21 @@ function getHeadSemverTag() {
     out
       .split(/\r?\n/)
       .map((t) => t.trim())
-      .find((t) => /^v\d+\.\d+\.\d+$/.test(t)) || ''
+      .find((t) => VERSION_TAG_RE.test(t)) || ''
   );
+}
+
+function readPackageVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8'));
+    const v = String(pkg.version || '').trim().replace(/^v/, '');
+    if (v && v !== '0.0.0' && VERSION_VALUE_RE.test(v)) {
+      return v;
+    }
+  } catch {
+    // ignore
+  }
+  return '';
 }
 
 /**
@@ -266,7 +282,15 @@ function formatSectionsMarkdown(sections) {
   return blocks.join('\n\n') || '### Changed\n\n- Maintenance and build updates.';
 }
 
-function computeNextVersion({ headTag, latestTag, releaseType, hasBreaking, hasFeature, unreleasedSections }) {
+function computeNextVersion({
+  headTag,
+  latestTag,
+  allTags = [],
+  releaseType,
+  hasBreaking,
+  hasFeature,
+  unreleasedSections,
+}) {
   if (headTag) {
     return {
       tag: headTag,
@@ -276,16 +300,10 @@ function computeNextVersion({ headTag, latestTag, releaseType, hasBreaking, hasF
     };
   }
 
+  const pkgVersion = readPackageVersion();
+
   if (!latestTag) {
-    let baseVersion = '1.0.0';
-    try {
-      const pkg = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8'));
-      if (pkg.version && /^\d+\.\d+\.\d+$/.test(pkg.version) && pkg.version !== '0.0.0') {
-        baseVersion = pkg.version;
-      }
-    } catch {
-      // ignore
-    }
+    const baseVersion = pkgVersion || '1.0.0';
     return {
       tag: `v${baseVersion}`,
       version: baseVersion,
@@ -295,6 +313,22 @@ function computeNextVersion({ headTag, latestTag, releaseType, hasBreaking, hasF
   }
 
   let bump = (releaseType || 'auto').toLowerCase();
+
+  // Honor an explicit new version set in package.json (e.g. 1.1.1e1 or 2.0.0) if untagged
+  if (
+    bump === 'auto' &&
+    pkgVersion &&
+    pkgVersion !== latestTag.replace(/^v/, '') &&
+    !allTags.includes(`v${pkgVersion}`)
+  ) {
+    return {
+      tag: `v${pkgVersion}`,
+      version: pkgVersion,
+      alreadyTagged: false,
+      bump: 'package',
+    };
+  }
+
   if (bump === 'auto') {
     const unreleasedBreaking = (unreleasedSections['Breaking Changes'] || []).length > 0;
     const unreleasedAdded = (unreleasedSections['Added'] || []).length > 0;
@@ -337,7 +371,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     : header;
 
   // Avoid duplicating an existing release section for the same tag
-  if (new RegExp(`^## \\[${tag.replace(/\./g, '\\.')}\\]`, 'm').test(content)) {
+  const escapedTag = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`^## \\[${escapedTag}\\]`, 'm').test(content)) {
     return;
   }
 
@@ -456,6 +491,7 @@ const mergedSections = mergeChangelogSections(unreleased.sections, commitSection
 const { tag, version, alreadyTagged, bump } = computeNextVersion({
   headTag,
   latestTag,
+  allTags: semverTags,
   releaseType: process.env.RELEASE_TYPE || 'auto',
   hasBreaking,
   hasFeature,

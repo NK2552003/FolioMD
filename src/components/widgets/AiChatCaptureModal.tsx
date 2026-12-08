@@ -14,6 +14,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import type { DetectedAiAppName, DetectedAiChat } from '../../types/vault';
 import { detectAndParseAiChat } from '../../utils/aiChatDetector';
+import { extractSharedMarkdownUrl } from '../../utils/remoteMarkdownFetcher';
 
 const SAMPLE_AI_CHATS: Array<{ app: DetectedAiAppName; raw: string; url: string }> = [
   {
@@ -155,6 +156,7 @@ interface AiChatCaptureModalProps {
   onClose: () => void;
   onSaveAsNote: (chat: DetectedAiChat, customTitle: string, course: string) => void;
   onAppendToActive: (chat: DetectedAiChat) => void;
+  onImportRemoteMarkdownUrl?: (url: string) => Promise<boolean>;
 }
 
 export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
@@ -164,6 +166,7 @@ export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
   onClose,
   onSaveAsNote,
   onAppendToActive,
+  onImportRemoteMarkdownUrl,
 }) => {
   const [rawInput, setRawInput] = useState('');
   const [sourceUrl, setSourceUrl] = useState('');
@@ -171,7 +174,13 @@ export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
   const [titleEditedManually, setTitleEditedManually] = useState(false);
   const [course, setCourse] = useState('AI Research');
   const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const [fetchingMdUrl, setFetchingMdUrl] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const detectedMdLink = useMemo(
+    () => extractSharedMarkdownUrl(rawInput, sourceUrl || undefined),
+    [rawInput, sourceUrl]
+  );
 
   useEffect(() => {
     if (open && initialChat) {
@@ -359,16 +368,46 @@ export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
               {/* Raw Chat Paste Box */}
               <div>
                 <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] mb-1.5">
-                  Shared or Copied AI Conversation
+                  Shared or Copied AI Conversation (or Remote .md URL)
                 </label>
                 <textarea
                   value={rawInput}
                   onChange={(e) => setRawInput(e.target.value)}
                   rows={6}
-                  placeholder="Paste any conversation from Gemini, ChatGPT, Claude, Perplexity, or DeepSeek — FolioMD automatically separates Input Prompts and AI Outputs..."
+                  placeholder="Paste any conversation from Gemini, ChatGPT, Claude, Perplexity, or DeepSeek — or a GitHub/raw .md link to import its actual Markdown content..."
                   className="w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10] text-xs font-mono leading-relaxed text-[#0F172A] dark:text-[#E2E8F0] focus:outline-none focus:border-[#1D4ED8] resize-y"
                 />
               </div>
+
+              {detectedMdLink && onImportRemoteMarkdownUrl && (
+                <div className="p-3.5 rounded-2xl border border-[#1D4ED8]/30 bg-[#1D4ED8]/5 dark:bg-[#3B82F6]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] truncate">
+                      Markdown File Link Detected: {detectedMdLink.fileName}
+                    </div>
+                    <p className="text-[11px] text-[#475569] dark:text-[#94A3B8] break-all [overflow-wrap:anywhere]">
+                      Fetch the full Markdown document content instead of saving the URL as text.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={fetchingMdUrl}
+                    onClick={async () => {
+                      setFetchingMdUrl(true);
+                      const ok = await onImportRemoteMarkdownUrl(detectedMdLink.originalUrl);
+                      setFetchingMdUrl(false);
+                      if (ok) {
+                        setRawInput('');
+                        setCustomTitle('');
+                        onClose();
+                      }
+                    }}
+                    className="h-9 px-3.5 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:bg-[#1E40AF] disabled:opacity-50 shrink-0 transition-colors"
+                  >
+                    {fetchingMdUrl ? 'Fetching...' : `Import ${detectedMdLink.fileName}`}
+                  </button>
+                </div>
+              )}
 
               {/* Parsed Preview & Metadata */}
               {parsedChat && (
@@ -422,7 +461,7 @@ export const AiChatCaptureModal: React.FC<AiChatCaptureModalProps> = ({
                         <div className="text-[10px] font-mono font-semibold mb-1 text-[#1D4ED8] dark:text-[#60A5FA]">
                           {turn.role === 'input' ? 'INPUT PROMPT' : `${parsedChat.app.toUpperCase()} OUTPUT`}
                         </div>
-                        <p className="text-[#0F172A] dark:text-[#E2E8F0] line-clamp-3 whitespace-pre-wrap">
+                        <p className="text-[#0F172A] dark:text-[#E2E8F0] line-clamp-3 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                           {turn.text}
                         </p>
                       </div>

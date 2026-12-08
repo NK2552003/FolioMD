@@ -1,5 +1,5 @@
 const config = {
-  appId: 'com.foliomd.studio',
+  appId: 'com.nk2552003.foliomd',
   appName: 'FolioMD',
   webDir: 'dist',
   server: {

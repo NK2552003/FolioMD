@@ -5,7 +5,27 @@ All notable changes to **FolioMD** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [v1.1.1e1]  - 2026-12-08
+
+### Added
+
+- **10 Native Android Home-Screen Widgets**: Added 10 real Android AppWidgets (`Quick Capture`, `Recent Notes`, `Pomodoro Focus`, `Upcoming Deadlines`, `Flashcard Review`, `Daily Steps`, `Vault Stats`, `Study Command Hub`, `Pinned Note`, and `GPA Tracker`) with live debounced state syncing, custom RemoteViews layouts, `foliomd://` deep-links, and one-tap **Pin to Home Screen** (`requestPinAppWidget`) inside the new **Settings → Widgets & Alerts** hub.
+- **3-Channel Scheduled Background Android Notifications**: Added native Android `AlarmManager` scheduling with `RECEIVE_BOOT_COMPLETED` reboot restoration across 3 dedicated notification channels (`Reminders & Deadlines`, `Pomodoro Focus Timer`, and `Study & Wellness Alerts`), automatically scheduling `@remind(YYYY-MM-DD HH:MM)` note entries, background Pomodoro timer completion alerts, and daily step-goal notifications with deep-link tap navigation.
+- **Automatic Remote `.md` Link Content Importer**: Sharing, pasting, or clicking any remote Markdown link (GitHub `blob`/`raw`, GitLab `/-/blob/`, Bitbucket `/src/`, Gist, or direct `.md`/`.markdown`/`.mdx`/`.txt` URLs) now fetches the actual Markdown document content (via a CORS-free native Android HTTP bridge with web `fetch` fallback) and saves it into the vault under its real filename instead of storing a raw URL.
+- **Clean Welcome & Complete Guide Vault**: Replaced all hardcoded sample courses, fake flashcards, fake deadlines, fake databases, fake citations, fake GPA records, and fake step counts with a clean root `Welcome to FolioMD.md` plus a structured `How to Setup & Guide` folder containing 5 comprehensive `.md` documentation files covering permissions, Markdown/math/diagrams, Notion blocks/databases, Android widgets/notifications, and study/backup workflows.
+- **GitHub Issue & Creator Integration**: Updated creator attribution to `nk2552003`, linked bug reports, feature requests, documentation issues, and pre-filled diagnostic issue submission directly to `https://github.com/NK2552003/FolioMD/issues` inside Settings and `package.json`.
+
+### Changed
+
+- **Android Package ID**: Updated the Android application package ID from `com.foliomd.studio` to `com.nk2552003.foliomd` dynamically across `capacitor.config.ts`, `scripts/configure-android.mjs`, `AndroidManifest.xml`, and all generated native Java providers/plugins.
+- **Android & Web Performance Architecture**: Dramatically reduced startup bundle weight and runtime jank via `React.lazy` route/modal code-splitting, on-demand dynamic `mermaid` and `jszip` imports, lean `highlight.js/lib/core` language registration (26 core languages), `WeakMap` file analytics caching, debounced `localStorage` persistence with page-exit flush, `React.memo` across heavy editor/preview/explorer components, demand-driven Knowledge Graph animation with DPR capping, and Android hardware-accelerated WebView + manifest tuning.
+- **Clean Empty States & On-Demand Blueprints**: Upgraded Databases, Flashcards, Pomodoro, Citations, GPA, Timeline, and Pedometer views with clean empty states and optional 1-tap starter blueprints.
+
+### Fixed
+
+- **Horizontal Link & Text Overflow Everywhere**: Fixed long URLs, unbroken titles, code tokens, headings, and bare links overflowing horizontally off mobile Preview, Blocks, Editor, and AI Capture views via strict `min-w-0`, `overflow-x-hidden`, and `overflow-wrap: anywhere`, plus auto-linked bare URLs rendered cleanly (with `.md` URLs displaying as clickable filename import chips).
+- **Shared Non-AI Links Misclassified as AI Chats**: Fixed Android `ACTION_SEND` and PWA Share Target no longer forcing non-AI URLs (such as GitHub `.md` links) into fake `"AI Assistant — ..."` notes.
+- **Local Date Consistency & Vite 8 Build Cleanliness**: Fixed remaining UTC date bugs in `NotionDatabaseView` and `templates.ts`, and replaced `__dirname` in `vite.config.ts` with `fileURLToPath(import.meta.url)`.
 
 ## [v1.1.1] - 2026-12-08
 

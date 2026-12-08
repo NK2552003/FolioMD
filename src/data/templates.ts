@@ -15,6 +15,12 @@ export interface SlashCommandItem {
   snippet: string;
 }
 
+function localDateOffset(days = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export const NOTE_TEMPLATES: NoteTemplate[] = [
   {
     id: 'cornell-lecture',
@@ -24,8 +30,8 @@ export const NOTE_TEMPLATES: NoteTemplate[] = [
     defaultFileName: 'Cornell Lecture Notes.md',
     content: `---
 title: Lecture Topic Title
-course: CS301
-date: 2026-12-07
+course: General
+date: ${localDateOffset(0)}
 tags: [lecture, cornell]
 status: In Progress
 ---
@@ -33,7 +39,7 @@ status: In Progress
 # Lecture Topic Title
 
 > [!NOTE] Session Metadata
-> Instructor: Prof. Name · Week 12 · Related: [[Semester Study Plan & Deadlines]]
+> Instructor: Name · Date: ${localDateOffset(0)} · Related: [[Welcome to FolioMD]]
 
 ## Cue Questions & Key Concepts
 
@@ -45,7 +51,7 @@ status: In Progress
 
 ### 1. Core Definition
 
-Explain the main concept here. Use inline math like $O(n \\log n)$ or link concepts with [[CS301 — Trees & Graph Algorithms]].
+Explain the main concept here. Use inline math like $O(n \\log n)$ or link concepts with [[Related Note]].
 
 \`\`\`mermaid
 flowchart LR
@@ -68,7 +74,7 @@ Q: Why does this method outperform the naive approach?
 A: Because it eliminates redundant subproblems via structured partitioning.
 
 ## Action Items
-- [ ] Review lecture slides and finish practice set @due(2026-12-12)
+- [ ] Review lecture slides and finish practice set @due(${localDateOffset(5)})
 
 ## Summary (Write in 3 Sentences)
 
@@ -83,8 +89,8 @@ Summarize the entire lecture in your own words within 24 hours to lock in retent
     defaultFileName: 'Math Proof Sheet.md',
     content: `---
 title: Theorem & Proof Sheet
-course: MATH204
-date: 2026-12-07
+course: Mathematics
+date: ${localDateOffset(0)}
 tags: [math, proof, calculus]
 ---
 
@@ -126,8 +132,8 @@ Orthogonal Matrix :: A square matrix $Q$ whose columns form an orthonormal set (
     defaultFileName: 'Algorithm Breakdown.md',
     content: `---
 title: Algorithm Breakdown
-course: CS301
-date: 2026-12-07
+course: Computer Science
+date: ${localDateOffset(0)}
 tags: [algorithms, cs, coding]
 ---
 
@@ -135,7 +141,7 @@ tags: [algorithms, cs, coding]
 
 ## Problem & Intuition
 
-Describe input constraints, invariants, and link related topics like [[CS301 — Dynamic Programming]].
+Describe input constraints, invariants, and link related topics like [[Related Concept]].
 
 ## Complexity Summary
 
@@ -176,7 +182,7 @@ def binary_search(nums: list[int], target: int) -> int:
 ## Edge Cases
 - [ ] Empty input array
 - [ ] Single element
-- [ ] Duplicate values @due(2026-12-15)
+- [ ] Duplicate values @due(${localDateOffset(7)})
 `,
   },
   {
@@ -187,9 +193,9 @@ def binary_search(nums: list[int], target: int) -> int:
     defaultFileName: 'Lab Report.md',
     content: `---
 title: Experimental Lab Report
-course: PHYS102
-due: 2026-12-19
-tags: [lab, physics, experiment]
+course: Science Lab
+due: ${localDateOffset(10)}
+tags: [lab, science, experiment]
 ---
 
 # Experimental Lab Report
@@ -226,8 +232,8 @@ $$
 $$
 
 ## Checklist
-- [ ] Verify instrument calibration uncertainty @due(2026-12-17)
-- [ ] Export final PDF and submit @due(2026-12-19)
+- [ ] Verify instrument calibration uncertainty @due(${localDateOffset(8)})
+- [ ] Export final PDF and submit @due(${localDateOffset(10)})
 `,
   },
   {
@@ -239,7 +245,7 @@ $$
     content: `---
 title: Research Paper Review
 course: Research
-date: 2026-12-07
+date: ${localDateOffset(0)}
 tags: [research, paper, reading]
 ---
 
@@ -276,8 +282,8 @@ flowchart LR
     defaultFileName: 'Exam Cheat Sheet.md',
     content: `---
 title: Final Exam Quick-Reference
-course: MATH204
-due: 2026-12-21
+course: Exam Prep
+due: ${localDateOffset(14)}
 tags: [exam, revision, formulas]
 ---
 
@@ -296,8 +302,8 @@ Big-O Notation :: Asymptotic upper bound on algorithm growth rate as input size 
 Eigenvalue :: Scalar $\\lambda$ satisfying $Av = \\lambda v$ for a nonzero eigenvector $v$.
 
 ## Revision Plan
-- [ ] Complete Practice Exam A timed @due(2026-12-16)
-- [ ] Review missed problems and flashcards @due(2026-12-19)
+- [ ] Complete Practice Exam A timed @due(${localDateOffset(9)})
+- [ ] Review missed problems and flashcards @due(${localDateOffset(12)})
 `,
   },
   {
@@ -308,8 +314,8 @@ Eigenvalue :: Scalar $\\lambda$ satisfying $Av = \\lambda v$ for a nonzero eigen
     defaultFileName: 'Project Roadmap.md',
     content: `---
 title: Project Roadmap & OKRs
-course: Capstone
-due: 2026-12-22
+course: Project
+due: ${localDateOffset(14)}
 tags: [project, roadmap, notion]
 status: In Progress
 ---
@@ -319,24 +325,24 @@ status: In Progress
 > [!IDEA] North Star Objective
 > Ship a complete, well-tested prototype with full documentation and benchmark results before final demo day.
 
-:::progress Overall Completion | 68%
+:::progress Overall Completion | 25%
 
 :::columns
 ### Key Objectives
 - Finalize architecture and schema
-- Reach 95% automated test coverage
-- Publish reproducible benchmark notebook
+- Reach high automated test coverage
+- Publish reproducible benchmark notes
 |||
 ### Core Links & Resources
-- [[CS301 — Trees & Graph Algorithms]]
-- [[Semester Study Plan & Deadlines]]
-- Target Demo: 2026-12-22
+- [[Welcome to FolioMD]]
+- [[Related Spec Note]]
+- Target Demo: ${localDateOffset(14)}
 :::
 
 :::toggle Sprint Milestones & Weekly Retrospectives
-- **Week 10**: Core engine and data pipeline completed.
-- **Week 11**: UI polish, offline storage, and stress testing.
-- **Week 12**: Final presentation deck and live walkthrough.
+- **Milestone 1**: Core architecture and setup completed.
+- **Milestone 2**: UI polish, offline storage, and testing.
+- **Milestone 3**: Final presentation and walkthrough.
 :::
 
 :::bookmark
@@ -347,8 +353,8 @@ description: Reference architecture for offline-first storage, service workers, 
 
 ## Active Action Items
 - [x] Draft technical specification
-- [ ] Run latency benchmarks on mobile hardware @due(2026-12-16)
-- [ ] Record 3-minute walkthrough demo @due(2026-12-20)
+- [ ] Run latency benchmarks on mobile hardware @due(${localDateOffset(7)})
+- [ ] Record walkthrough demo @due(${localDateOffset(12)})
 `,
   },
   {
@@ -360,7 +366,7 @@ description: Reference architecture for offline-first storage, service workers, 
     content: `---
 title: Study Group Sync
 course: Team Sync
-date: 2026-12-07
+date: ${localDateOffset(0)}
 tags: [meeting, notes, action-items]
 status: Active
 ---
@@ -368,32 +374,32 @@ status: Active
 # Study Group Sync
 
 :::columns
-**Date:** 2026-12-07  
+**Date:** ${localDateOffset(0)}  
 **Facilitator:** Lead Organizer
 |||
-**Goal:** Finalize exam prep schedule  
-**Next Sync:** 2026-12-14
+**Goal:** Align on weekly milestones  
+**Next Sync:** ${localDateOffset(7)}
 :::
 
 > [!IMPORTANT] Key Decisions Made
-> 1. Split practice problems by chapter and review solutions together on Thursday.
+> 1. Split practice problems by chapter and review solutions together.
 > 2. Maintain shared flashcards inside the vault for spaced repetition.
 
 ## Agenda & Discussion
 
-:::toggle Topic 1: Problem Set Review
-- Walked through dynamic programming recurrence relations.
-- Clarified boundary conditions for base cases.
+:::toggle Topic 1: Key Discussion Points
+- Summarize main questions and blockers.
+- Assign follow-up owners.
 :::
 
-:::toggle Topic 2: Lab Report Division
-- Data collection & CSV charts assigned.
-- Error propagation formulas verified in KaTeX.
+:::toggle Topic 2: Next Steps
+- Confirm deliverables and deadlines.
+- Share summary notes with the group.
 :::
 
 ## Follow-Up Tasks
-- [ ] Share annotated summary slides @due(2026-12-11)
-- [ ] Complete timed mock exam section B @due(2026-12-14)
+- [ ] Share annotated summary notes @due(${localDateOffset(3)})
+- [ ] Complete review checklist @due(${localDateOffset(6)})
 `,
   },
 ];
@@ -502,7 +508,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: 'Inline Date Reminder (@remind)',
     category: 'Structure',
     shortcut: '/remind',
-    snippet: `@remind(${new Date(Date.now() + 86400000).toISOString().slice(0, 10)} 09:00 | Review key concepts)`,
+    snippet: `@remind(${localDateOffset(1)} 09:00 | Review key concepts)`,
   },
   {
     id: 'divider',
@@ -516,7 +522,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: 'Insert Today Mention (@today)',
     category: 'Structure',
     shortcut: '/today',
-    snippet: `@date(${new Date().toISOString().slice(0, 10)})`,
+    snippet: `@date(${localDateOffset(0)})`,
   },
   {
     id: 'math-block',
@@ -565,7 +571,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: 'mermaid-gantt',
     label: 'Mermaid Gantt Timeline',
     category: 'Diagrams & Trees',
-    snippet: '\n```mermaid\ngantt\n  title Study Sprint\n  dateFormat YYYY-MM-DD\n  section Revision\n  Chapter Notes :a1, 2026-12-08, 4d\n  Mock Exam     :after a1, 2d\n```\n',
+    snippet: `\n\`\`\`mermaid\ngantt\n  title Study Sprint\n  dateFormat YYYY-MM-DD\n  section Revision\n  Chapter Notes :a1, ${localDateOffset(0)}, 4d\n  Mock Exam     :after a1, 2d\n\`\`\`\n`,
   },
   {
     id: 'dir-tree',
@@ -601,7 +607,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     id: 'task-due',
     label: 'Task with Timeline Due Date',
     category: 'Student',
-    snippet: '\n- [ ] Complete assignment deliverable @due(2026-12-15)\n',
+    snippet: `\n- [ ] Complete assignment deliverable @due(${localDateOffset(7)})\n`,
   },
   {
     id: 'flashcard-qa',
@@ -614,6 +620,6 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: 'Insert Wikilink [[Note]]',
     category: 'Student',
     shortcut: '[[',
-    snippet: '[[CS301 — Trees & Graph Algorithms]]',
+    snippet: '[[Welcome to FolioMD]]',
   },
 ];

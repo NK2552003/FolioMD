@@ -104,6 +104,7 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
       };
     });
     simEdgesRef.current = visibleEdges;
+    resetSimFramesRef.current?.();
   }, [visibleNodes, visibleEdges]);
 
   const resetLayout = () => {
@@ -118,11 +119,16 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
       n.vx = 0;
       n.vy = 0;
     });
+    resetSimFramesRef.current?.();
   };
 
-  // Animation + Physics Loop
+  // Demand-driven Animation + Physics Loop (stops RAF once settled to save Android battery)
+  const wakeRenderRef = useRef<(() => void) | null>(null);
+  const resetSimFramesRef = useRef<(() => void) | null>(null);
+
   useEffect(() => {
     let rafId = 0;
+    let isLoopRunning = false;
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;
@@ -130,8 +136,16 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    let frameCount = 0;
+
+    const scheduleFrame = () => {
+      if (isLoopRunning) return;
+      isLoopRunning = true;
+      rafId = requestAnimationFrame(step);
+    };
+
     const resize = () => {
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = container.clientWidth;
       const h = container.clientHeight;
       canvas.width = Math.max(1, Math.floor(w * dpr));
@@ -139,14 +153,11 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      scheduleFrame();
     };
 
-    resize();
-    const ro = new ResizeObserver(resize);
-    ro.observe(container);
-
-    let frameCount = 0;
     const step = () => {
+      isLoopRunning = false;
       frameCount++;
       const w = container.clientWidth;
       const h = container.clientHeight;
@@ -155,7 +166,7 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
       const nodeById = new Map(nodes.map((n) => [n.id, n]));
 
       const isDragging = dragStateRef.current.type !== 'none';
-      const shouldSimulate = isDragging || frameCount < 240;
+      const shouldSimulate = isDragging || frameCount < 210;
 
       // Force simulation step (cools down after layout stabilizes to preserve mobile battery)
       if (shouldSimulate) {
@@ -347,15 +358,30 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
       }
 
       ctx.restore();
-      rafId = requestAnimationFrame(step);
+      if (shouldSimulate) {
+        scheduleFrame();
+      }
     };
 
-    rafId = requestAnimationFrame(step);
+    wakeRenderRef.current = scheduleFrame;
+    resetSimFramesRef.current = () => {
+      frameCount = 0;
+      scheduleFrame();
+    };
+
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(container);
+    scheduleFrame();
+
     return () => {
       cancelAnimationFrame(rafId);
+      isLoopRunning = false;
+      wakeRenderRef.current = null;
+      resetSimFramesRef.current = null;
       ro.disconnect();
     };
-  }, [theme, activeFileId, searchQuery]);
+  }, [theme, activeFileId, searchQuery, visibleNodes.length, visibleEdges.length]);
 
   // Screen to world coordinate conversion
   const screenToWorld = (clientX: number, clientY: number) => {
@@ -386,6 +412,7 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
     const next = Math.max(0.35, Math.min(2.6, +(cameraRef.current.zoom + delta).toFixed(2)));
     cameraRef.current.zoom = next;
     setZoom(next);
+    wakeRenderRef.current?.();
   };
 
   return (
@@ -531,6 +558,7 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
                 target.vx = 0;
                 target.vy = 0;
               }
+              wakeRenderRef.current?.();
               return;
             }
 
@@ -538,12 +566,17 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
               ds.moved = true;
               cameraRef.current.x = ds.camStartX + (e.clientX - ds.startX);
               cameraRef.current.y = ds.camStartY + (e.clientY - ds.startY);
+              wakeRenderRef.current?.();
               return;
             }
 
             const hit = hitTestNode(world.x, world.y);
-            hoveredIdRef.current = hit ? hit.id : null;
-            setHoveredNode(hit || null);
+            const nextHover = hit ? hit.id : null;
+            if (hoveredIdRef.current !== nextHover) {
+              hoveredIdRef.current = nextHover;
+              setHoveredNode(hit || null);
+              wakeRenderRef.current?.();
+            }
           }}
           onPointerUp={() => {
             const ds = dragStateRef.current;
@@ -557,17 +590,20 @@ export const KnowledgeGraph: React.FC<KnowledgeGraphProps> = ({
             }
             dragStateRef.current.type = 'none';
             dragStateRef.current.nodeId = null;
+            wakeRenderRef.current?.();
           }}
           onPointerCancel={() => {
             dragStateRef.current.type = 'none';
             dragStateRef.current.nodeId = null;
             hoveredIdRef.current = null;
             setHoveredNode(null);
+            wakeRenderRef.current?.();
           }}
           onPointerLeave={() => {
             dragStateRef.current.type = 'none';
             hoveredIdRef.current = null;
             setHoveredNode(null);
+            wakeRenderRef.current?.();
           }}
         />
 

@@ -138,7 +138,7 @@ export const StudentToolkit: React.FC<StudentToolkitProps> = ({
   const [flipped, setFlipped] = useState(false);
   const [newFront, setNewFront] = useState('');
   const [newBack, setNewBack] = useState('');
-  const [newDeck, setNewDeck] = useState('CS301');
+  const [newDeck, setNewDeck] = useState('General');
 
   // Citations state
   const [citeStyle, setCiteStyle] = useState<'APA' | 'MLA' | 'IEEE' | 'BibTeX'>('APA');
@@ -402,32 +402,34 @@ export const StudentToolkit: React.FC<StudentToolkitProps> = ({
               </form>
 
               {/* All Cards List */}
-              <div className="space-y-2.5">
-                <div className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8]">
-                  Cards in "{selectedDeck}" ({deckCards.length})
-                </div>
-                <div className="divide-y divide-[#E2E8F0] dark:divide-[#232832] rounded-2xl border border-[#E2E8F0] dark:border-[#232832] overflow-hidden">
-                  {deckCards.map((c) => (
-                    <div key={c.id} className="p-3.5 flex items-start justify-between gap-3 text-xs">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
-                          {c.front}
+              {deckCards.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8]">
+                    Cards in "{selectedDeck}" ({deckCards.length})
+                  </div>
+                  <div className="divide-y divide-[#E2E8F0] dark:divide-[#232832] rounded-2xl border border-[#E2E8F0] dark:border-[#232832] overflow-hidden">
+                    {deckCards.map((c) => (
+                      <div key={c.id} className="p-3.5 flex items-start justify-between gap-3 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                            {c.front}
+                          </div>
+                          <div className="text-[#475569] dark:text-[#94A3B8] mt-0.5">{c.back}</div>
                         </div>
-                        <div className="text-[#475569] dark:text-[#94A3B8] mt-0.5">{c.back}</div>
+                        {!c.isAutoExtracted && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteManualCard(c.id)}
+                            className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEE2E2] dark:hover:bg-[#450A0A] transition-colors shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
-                      {!c.isAutoExtracted && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteManualCard(c.id)}
-                          className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEE2E2] dark:hover:bg-[#450A0A] transition-colors shrink-0"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
@@ -510,6 +512,11 @@ export const StudentToolkit: React.FC<StudentToolkitProps> = ({
                 <h2 className="text-sm font-semibold text-[#0F172A] dark:text-[#F1F5F9] mb-3">
                   Recent Study Sessions
                 </h2>
+                {pomodoroSessions.length === 0 ? (
+                  <div className="p-6 text-center rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] text-xs text-[#64748B]">
+                    No focus sessions logged yet. Start the timer above or tap <strong>Log Done</strong> to record your first session.
+                  </div>
+                ) : (
                 <div className="overflow-x-auto no-scrollbar rounded-2xl border border-[#E2E8F0] dark:border-[#232832]">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
@@ -538,6 +545,7 @@ export const StudentToolkit: React.FC<StudentToolkitProps> = ({
                     </tbody>
                   </table>
                 </div>
+                )}
               </div>
             </div>
           )}
@@ -635,7 +643,7 @@ export const StudentToolkit: React.FC<StudentToolkitProps> = ({
                     type: citeType,
                     title: citeTitle.trim(),
                     authors: citeAuthors.trim() || 'Author, A.',
-                    year: citeYear.trim() || '2026',
+                    year: citeYear.trim() || String(new Date().getFullYear()),
                     venue: citeVenue.trim() || 'Academic Press',
                   });
                   setCiteKey('');
@@ -706,6 +714,11 @@ export const StudentToolkit: React.FC<StudentToolkitProps> = ({
 
               {/* Formatted Citation List */}
               <div className="space-y-3">
+                {citations.length === 0 && (
+                  <div className="p-6 text-center rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] text-xs text-[#64748B]">
+                    No references saved yet. Add a paper, book, or web source above to format in APA, MLA, IEEE, or BibTeX.
+                  </div>
+                )}
                 {citations.map((c) => {
                   const formatted = formatCitation(c, citeStyle);
                   return (
@@ -786,6 +799,11 @@ export const StudentToolkit: React.FC<StudentToolkitProps> = ({
 
               {/* Courses */}
               <div className="space-y-4">
+                {courses.length === 0 && (
+                  <div className="p-6 text-center rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] text-xs text-[#64748B]">
+                    No courses added yet. Add your first course below to calculate live weighted grades and projected term GPA.
+                  </div>
+                )}
                 {courses.map((course) => {
                   const pct = computeCoursePct(course);
                   const { letter, points } = scoreToGpaPoints(pct);

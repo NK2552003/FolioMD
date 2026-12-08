@@ -23,6 +23,7 @@ import type {
   VaultFolder,
 } from '../../types/vault';
 import { parseFrontmatter, slugifyHeading, stripExtension } from '../../utils/autoDetect';
+import { resolveRemoteMarkdownUrl } from '../../utils/remoteMarkdownFetcher';
 import {
   isNativeAndroid,
   openSafeExternalUrl,
@@ -77,6 +78,7 @@ interface MarkdownPreviewProps {
   onUpdateDatabaseCell?: (dbId: string, rowId: string, colId: string, value: string) => void;
   onAddDatabaseRowSimple?: (dbId: string, title: string) => void;
   onOpenDatabases?: () => void;
+  onImportRemoteMarkdownUrl?: (url: string) => void;
   /** Compact embedded rendering (e.g. Export/PDF preview card) without mobile dock bottom padding */
   embedded?: boolean;
 }
@@ -192,7 +194,7 @@ const ToggleAccordionBlock: React.FC<{
   );
 };
 
-export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
+export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(({
   file,
   folder,
   allFiles,
@@ -219,6 +221,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
   onUpdateDatabaseCell,
   onAddDatabaseRowSimple,
   onOpenDatabases,
+  onImportRemoteMarkdownUrl,
   embedded = false,
 }) => {
   const [lightboxImg, setLightboxImg] = useState<{ src: string; alt: string; meta?: string } | null>(null);
@@ -576,9 +579,9 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
   // Auto-detected non-markdown viewers (placed after hooks to strictly obey Rules of Hooks)
   if (file.detectedType === 'csv') {
     return (
-      <div style={{ paddingInline: 'var(--layout-pad)' }} className="max-w-4xl mx-auto pt-2 safe-pb-content">
+      <div style={{ paddingInline: 'var(--layout-pad)' }} className="max-w-4xl mx-auto pt-2 safe-pb-content overflow-x-hidden min-w-0 [overflow-wrap:anywhere]">
         <div className="mb-4 pb-3 border-b border-[#E2E8F0] dark:border-[#232832]">
-          <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">{file.name}</h1>
+          <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9] [overflow-wrap:anywhere]">{file.name}</h1>
           <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
             Auto-detected CSV dataset · {file.content.split(/\r?\n/).length} lines
           </p>
@@ -590,9 +593,9 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
 
   if (file.detectedType === 'code' || file.detectedType === 'json') {
     return (
-      <div style={{ paddingInline: 'var(--layout-pad)' }} className="max-w-4xl mx-auto pt-2 safe-pb-content">
+      <div style={{ paddingInline: 'var(--layout-pad)' }} className="max-w-4xl mx-auto pt-2 safe-pb-content overflow-x-hidden min-w-0 [overflow-wrap:anywhere]">
         <div className="mb-4 pb-3 border-b border-[#E2E8F0] dark:border-[#232832]">
-          <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">{file.name}</h1>
+          <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9] [overflow-wrap:anywhere]">{file.name}</h1>
           <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
             Auto-detected {file.language || file.detectedType} file · {analytics.charCount} chars
           </p>
@@ -608,24 +611,24 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
 
   if (file.detectedType === 'latex') {
     return (
-      <div style={{ paddingInline: 'var(--layout-pad)' }} className="max-w-4xl mx-auto pt-2 safe-pb-content">
+      <div style={{ paddingInline: 'var(--layout-pad)' }} className="max-w-4xl mx-auto pt-2 safe-pb-content overflow-x-hidden min-w-0 [overflow-wrap:anywhere]">
         <div className="mb-4 pb-3 border-b border-[#E2E8F0] dark:border-[#232832]">
-          <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">{file.name}</h1>
+          <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9] [overflow-wrap:anywhere]">{file.name}</h1>
           <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">Auto-detected LaTeX document</p>
         </div>
         <div
-          className="p-5 rounded-lg border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B]"
+          className="p-5 rounded-lg border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] overflow-x-auto"
           dangerouslySetInnerHTML={{ __html: renderKatex(file.content, true) }}
         />
       </div>
     );
   }
 
-  // Inline tokenizer supporting multiple chained [[Note]], @remind(...), @date(...), @today, @tomorrow, @[Page], and relative [text](file.md) links
+  // Inline tokenizer supporting multiple chained [[Note]], @remind(...), @date(...), @today, @tomorrow, @[Page], bare https:// URLs, and relative [text](file.md) links
   const renderInline = (text: string, keyPrefix: string): React.ReactNode[] => {
     const tokens: React.ReactNode[] = [];
     const regex =
-      /(\$\$[^$\n]+\$\$|\$[^$\n]+\$|`[^`\n]+`|!?\[\[[^\]]+\]\]|\[@([a-zA-Z0-9_-]+)\]|\[\^([^\]]+)\]|!\[([^\]]*)\]\(([^)]+)\)|\[([^\]]+)\]\(([^)]+)\)|<kbd>([^<]+)<\/kbd>|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|\*([^*\n]+)\*|~~([^~]+)~~|==([^=]+)==|\^([^\s^]+)\^|~([^\s~]+)~|:([a-z0-9_]+):|@due\((\d{4}-\d{2}-\d{2})\)|@remind\((\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?(?:\s*\|\s*([^)]+))?\)|@date\((\d{4}-\d{2}-\d{2})\)|@\[(?!\!)([^\]]+)\]|@(today|tomorrow)\b|(?<=^|\s)#([a-zA-Z][a-zA-Z0-9/_-]{1,28})\b)/g;
+      /(\$\$[^$\n]+\$\$|\$[^$\n]+\$|`[^`\n]+`|!?\[\[[^\]]+\]\]|\[@([a-zA-Z0-9_-]+)\]|\[\^([^\]]+)\]|!\[([^\]]*)\]\(([^)]+)\)|\[([^\]]+)\]\(([^)]+)\)|<kbd>([^<]+)<\/kbd>|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|\*([^*\n]+)\*|~~([^~]+)~~|==([^=]+)==|\^([^\s^]+)\^|~([^\s~]+)~|:([a-z0-9_]+):|@due\((\d{4}-\d{2}-\d{2})\)|@remind\((\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?(?:\s*\|\s*([^)]+))?\)|@date\((\d{4}-\d{2}-\d{2})\)|@\[(?!\!)([^\]]+)\]|@(today|tomorrow)\b|(?<=^|\s)#([a-zA-Z][a-zA-Z0-9/_-]{1,28})\b|(https?:\/\/[^\s<>()]+))/g;
 
     let lastIndex = 0;
     let match: RegExpExecArray | null;
@@ -656,7 +659,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         tokens.push(
           <code
             key={k}
-            className="px-1.5 py-0.5 rounded-md bg-[#F1F5F9] dark:bg-[#1A1F27] border border-[#E2E8F0] dark:border-[#232832] text-[0.875em] font-mono text-[#0F172A] dark:text-[#E2E8F0] break-words [box-decoration-break:clone]"
+            className="px-1.5 py-0.5 rounded-md bg-[#F1F5F9] dark:bg-[#1A1F27] border border-[#E2E8F0] dark:border-[#232832] text-[0.875em] font-mono text-[#0F172A] dark:text-[#E2E8F0] [overflow-wrap:anywhere] [box-decoration-break:clone]"
           >
             {full.slice(1, -1)}
           </code>
@@ -685,7 +688,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
                 ? `Open ${target}${heading ? ` #${heading}` : ''}`
                 : `Create & open ${target}.md`
             }
-            className={`inline text-left underline underline-offset-4 break-words font-medium cursor-pointer transition-colors ${
+            className={`inline text-left underline underline-offset-4 [overflow-wrap:anywhere] font-medium cursor-pointer transition-colors ${
               exists
                 ? 'text-[#1D4ED8] dark:text-[#3B82F6] decoration-[#1D4ED8]/35 dark:decoration-[#3B82F6]/45 hover:decoration-[#1D4ED8]'
                 : 'text-[#64748B] decoration-dashed hover:text-[#1D4ED8]'
@@ -800,8 +803,9 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         } else {
           const safeHref = sanitizeExternalUrl(href);
           if (!safeHref) {
-            tokens.push(<span key={k}>{label}</span>);
+            tokens.push(<span key={k} className="[overflow-wrap:anywhere]">{label}</span>);
           } else {
+            const remoteMd = resolveRemoteMarkdownUrl(safeHref);
             tokens.push(
               <a
                 key={k}
@@ -809,12 +813,18 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
                 target={safeHref.startsWith('#') ? undefined : '_blank'}
                 rel={safeHref.startsWith('#') ? undefined : 'noopener noreferrer'}
                 onClick={(e) => {
+                  if (remoteMd && onImportRemoteMarkdownUrl) {
+                    e.preventDefault();
+                    onImportRemoteMarkdownUrl(safeHref);
+                    return;
+                  }
                   if (!safeHref.startsWith('#') && isNativeAndroid()) {
                     e.preventDefault();
                     void openSafeExternalUrl(safeHref);
                   }
                 }}
-                className="inline text-left text-[#1D4ED8] dark:text-[#3B82F6] underline underline-offset-4 hover:opacity-80 break-words"
+                title={remoteMd ? `Fetch & save ${remoteMd.fileName} into vault` : safeHref}
+                className="inline text-left text-[#1D4ED8] dark:text-[#3B82F6] underline underline-offset-4 hover:opacity-80 [overflow-wrap:anywhere]"
               >
                 {label}
               </a>
@@ -920,11 +930,54 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
               e.preventDefault();
               onTagClick(tag);
             }}
-            className="inline text-left text-[#1D4ED8] dark:text-[#3B82F6] hover:underline font-medium cursor-pointer"
+            className="inline text-left text-[#1D4ED8] dark:text-[#3B82F6] hover:underline font-medium cursor-pointer [overflow-wrap:anywhere]"
           >
             #{tag}
           </a>
         );
+      } else if (match[25]) {
+        const rawUrlMatch = match[25];
+        const trailingPunctMatch = rawUrlMatch.match(/([.,;:!?)]+)$/);
+        const trailingPunct = trailingPunctMatch ? trailingPunctMatch[1] : '';
+        const cleanUrl = trailingPunct ? rawUrlMatch.slice(0, -trailingPunct.length) : rawUrlMatch;
+        const safeUrl = sanitizeExternalUrl(cleanUrl);
+        if (!safeUrl) {
+          tokens.push(<span key={k} className="[overflow-wrap:anywhere]">{rawUrlMatch}</span>);
+        } else {
+          const remoteMd = resolveRemoteMarkdownUrl(safeUrl);
+          tokens.push(
+            <React.Fragment key={k}>
+              <a
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => {
+                  if (remoteMd && onImportRemoteMarkdownUrl) {
+                    e.preventDefault();
+                    onImportRemoteMarkdownUrl(safeUrl);
+                    return;
+                  }
+                  if (isNativeAndroid()) {
+                    e.preventDefault();
+                    void openSafeExternalUrl(safeUrl);
+                  }
+                }}
+                title={remoteMd ? `Tap to fetch & save ${remoteMd.fileName} content into vault` : safeUrl}
+                className="inline text-left text-[#1D4ED8] dark:text-[#3B82F6] underline underline-offset-4 hover:opacity-80 break-all [overflow-wrap:anywhere]"
+              >
+                {remoteMd ? (
+                  <>
+                    <FileText className="inline-block w-3 h-3 align-[-0.12em] mr-1" />
+                    {remoteMd.fileName}
+                  </>
+                ) : (
+                  cleanUrl
+                )}
+              </a>
+              {trailingPunct}
+            </React.Fragment>
+          );
+        }
       } else {
         tokens.push(full);
       }
@@ -975,9 +1028,9 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         fontSize: `${readerPrefs.fontSize}px`,
         paddingInline: 'var(--layout-pad)',
       }}
-      className={`${widthClass} mx-auto ${
+      className={`${widthClass} w-full min-w-0 overflow-x-hidden mx-auto ${
         embedded ? 'py-3' : 'pt-1.5 safe-pb-content'
-      } leading-[1.72] text-[#0F172A] dark:text-[#E2E8F0] ${
+      } leading-[1.72] [overflow-wrap:anywhere] text-[#0F172A] dark:text-[#E2E8F0] ${
         readerPrefs.serifMode ? 'font-serif-reading' : ''
       }`}
     >
@@ -1033,7 +1086,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         </div>
       )}
 
-      <div className="[&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+      <div className="min-w-0 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
       {blocks.map((block, bIdx) => {
         switch (block.type) {
           case 'synced':
@@ -1293,7 +1346,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
               <Tag
                 key={bIdx}
                 id={block.id}
-                className={`font-display text-[#0F172A] dark:text-[#F8FAFC] safe-scroll-mt ${sizeMap[block.level]}`}
+                className={`font-display text-[#0F172A] dark:text-[#F8FAFC] safe-scroll-mt [overflow-wrap:anywhere] ${sizeMap[block.level]}`}
               >
                 {renderInline(block.text, `h-${bIdx}`)}
               </Tag>
@@ -1502,7 +1555,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
               );
             }
             return (
-              <p key={bIdx} className="my-3.5">
+              <p key={bIdx} className="my-3.5 [overflow-wrap:anywhere]">
                 {renderInline(block.text, `p-${bIdx}`)}
               </p>
             );
@@ -1567,4 +1620,4 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
       </AnimatePresence>
     </article>
   );
-};
+});

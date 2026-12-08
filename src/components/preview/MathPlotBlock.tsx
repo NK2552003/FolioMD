@@ -18,7 +18,7 @@ function parseKeyValues(code: string): Record<string, string> {
   return map;
 }
 
-export const MathPlotBlock: React.FC<MathPlotBlockProps> = ({ code, mode }) => {
+export const MathPlotBlock: React.FC<MathPlotBlockProps> = React.memo(({ code, mode }) => {
   const cfg = useMemo(() => parseKeyValues(code), [code]);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
@@ -350,4 +350,4 @@ export const MathPlotBlock: React.FC<MathPlotBlockProps> = ({ code, mode }) => {
       </div>
     </div>
   );
-};
+});

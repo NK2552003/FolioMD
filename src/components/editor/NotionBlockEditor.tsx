@@ -639,7 +639,7 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
       style={{
         paddingInline: 'var(--layout-pad)',
       }}
-      className={`${widthClass} mx-auto pt-1.5 safe-pb-content`}
+      className={`${widthClass} w-full min-w-0 overflow-x-hidden mx-auto pt-1.5 safe-pb-content`}
     >
       <NotionPageHeader
         file={file}

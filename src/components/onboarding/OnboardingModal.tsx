@@ -202,16 +202,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       Welcome to FolioMD
                     </h2>
                     <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-1.5 leading-relaxed">
-                      Your offline-first Android Markdown studio, live 100+ syntax engine, interactive
-                      knowledge graph, and complete student workspace.
+                      Built by <strong className="text-[#0F172A] dark:text-[#F1F5F9]">nk2552003</strong> — your offline-first Android Markdown studio, live syntax engine, knowledge graph, and 10-widget student workspace.
                     </p>
                   </div>
                   <div className="grid grid-cols-2 gap-3 text-xs">
                     {[
-                      { title: '100+ Syntax & Images', sub: 'KaTeX math, Mermaid trees, plots & image lightbox' },
-                      { title: 'Inline Multi-Linking', sub: '[[Note]], [[Note#Section]] & ![[Embed]]' },
-                      { title: 'AI Chat Auto-Detect', sub: 'Save ChatGPT, Gemini & Claude chats via Share' },
-                      { title: 'Student Suite', sub: 'Timeline, Flashcards, Pomodoro, Pedometer, GPA' },
+                      { title: 'Clean Guide Vault', sub: 'Zero dummy data — Welcome note & setup guides only' },
+                      { title: '10 Android Widgets', sub: 'Pin capture, notes, pomodoro, tasks, steps & GPA' },
+                      { title: 'Smart .md & AI Share', sub: 'Auto-imports raw .md link content & AI chats' },
+                      { title: 'Background Alerts', sub: '3 Android channels for @remind(), timers & goals' },
                     ].map((f) => (
                       <div
                         key={f.title}

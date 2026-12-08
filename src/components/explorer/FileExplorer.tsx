@@ -57,7 +57,7 @@ interface FileExplorerProps {
   onOpenDatabases: (dbId?: string) => void;
 }
 
-export const FileExplorer: React.FC<FileExplorerProps> = ({
+export const FileExplorer: React.FC<FileExplorerProps> = React.memo(({
   folders,
   files,
   trashedFiles,
@@ -718,4 +718,4 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
       </div>
     </div>
   );
-};
+});

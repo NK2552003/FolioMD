@@ -456,7 +456,7 @@ export const StudyTimeline: React.FC<StudyTimelineProps> = ({
         {viewMode === 'list' && (filtered.length === 0 ? (
           <div className="p-10 text-center rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] text-sm text-[#64748B]">
             No items match this filter. Add a deadline above or write{' '}
-            <code className="font-mono">- [ ] Task @due(2026-12-20)</code> inside any note.
+            <code className="font-mono">- [ ] Task @due(YYYY-MM-DD)</code> inside any note.
           </div>
         ) : (
           <div className="divide-y divide-[#E2E8F0] dark:divide-[#232832] rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-white dark:bg-[#0B0D10] overflow-hidden">

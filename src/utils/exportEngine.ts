@@ -1,4 +1,3 @@
-import JSZip from 'jszip';
 import type { MediaAsset, VaultFile } from '../types/vault';
 import { stripExtension } from './autoDetect';
 import { getNativePlugin, isNativeAndroid, saveBlobFile } from './nativeBridge';
@@ -419,6 +418,7 @@ export async function exportNoteBundleZip(
   mediaAssets: Record<string, MediaAsset>,
   options: ExportDocumentOptions
 ): Promise<{ path?: string; method: 'native' | 'web' }> {
+  const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   const safeBase = stripExtension(file.name).replace(/[^\w\s.-]/g, '').trim() || 'note';
 

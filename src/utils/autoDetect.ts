@@ -162,7 +162,11 @@ export function slugifyHeading(text: string): string {
     .replace(/\s+/g, '-');
 }
 
+const fileAnalyticsCache = new WeakMap<VaultFile, FileAnalytics>();
+
 export function analyzeFile(file: VaultFile): FileAnalytics {
+  const cached = fileAnalyticsCache.get(file);
+  if (cached) return cached;
   const { frontmatter, bodyContent, bodyStartLine } = parseFrontmatter(file.content);
   const lines = file.content.split(/\r?\n/);
 
@@ -339,7 +343,7 @@ export function analyzeFile(file: VaultFile): FileAnalytics {
   const wordCount = words.length;
   const readingTimeMin = Math.max(1, Math.ceil(wordCount / 210));
 
-  return {
+  const result: FileAnalytics = {
     frontmatter,
     bodyContent,
     bodyStartLine,
@@ -355,6 +359,8 @@ export function analyzeFile(file: VaultFile): FileAnalytics {
     diagramCount,
     codeBlockCount,
   };
+  fileAnalyticsCache.set(file, result);
+  return result;
 }
 
 export function buildVaultIndex(files: VaultFile[]): VaultIndex {

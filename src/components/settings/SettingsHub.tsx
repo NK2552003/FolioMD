@@ -2,17 +2,22 @@ import React, { useEffect, useState } from 'react';
 import {
   Archive,
   Bell,
+  Bug,
   Check,
   Copy,
   ExternalLink,
   FileCode2,
   Footprints,
+  Github,
   HardDrive,
   HelpCircle,
+  LayoutGrid,
   LifeBuoy,
+  Pin,
   Printer,
   RefreshCw,
   Scale,
+  Send,
   Shield,
   Sliders,
   Smartphone,
@@ -21,20 +26,26 @@ import {
 import { motion } from 'motion/react';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import {
+  ANDROID_WIDGET_CATALOG,
   checkAppPermissions,
   copyTextSafely,
+  getAndroidWidgetSupport,
   getAppVersion,
   getRepoUrl,
   openNativeAppSettings,
+  openNativeNotificationSettings,
   openSafeExternalUrl,
+  pinAndroidWidget,
   requestMotionPermission,
   requestNotificationPermission,
   requestPersistentStorage,
+  showSafeNotification,
   type NativePermState,
 } from '../../utils/nativeBridge';
 import { MacToggleRow } from '../ui/FormControls';
 import { HangingRopes } from '../ui/HangingRopes';
 import type {
+  AndroidWidgetId,
   AppSettings,
   FontPreference,
   PaddingDensity,
@@ -43,12 +54,27 @@ import type {
   ThemePreference,
 } from '../../types/vault';
 
+export type SettingsTab = 'appearance' | 'widgets' | 'permissions' | 'backup' | 'help' | 'policies';
+
+export interface ScheduledReminderSummary {
+  id: string;
+  fileId: string;
+  fileName: string;
+  date: string;
+  time: string;
+  label: string;
+  triggerAtMs: number;
+}
+
 interface SettingsHubProps {
   settings: AppSettings;
   readerPrefs: ReaderPrefs;
   fileCount: number;
   versionCount: number;
   activeFileName?: string;
+  scheduledReminders?: ScheduledReminderSummary[];
+  initialTab?: SettingsTab;
+  onOpenNoteById?: (fileId: string) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onUpdateReaderPrefs: (patch: Partial<ReaderPrefs>) => void;
   onOpenExportModal: () => void;
@@ -58,10 +84,10 @@ interface SettingsHubProps {
   onShowToast: (msg: string) => void;
 }
 
-type SettingsTab = 'appearance' | 'permissions' | 'backup' | 'help' | 'policies';
-
+const CREATOR_HANDLE = 'nk2552003';
+const ANDROID_PACKAGE_ID = 'com.nk2552003.foliomd';
 const CAPACITOR_APK_CMD =
-  'npm install && npm run build && npm install @capacitor/core @capacitor/cli @capacitor/android && npx cap add android && npm run android:configure && npx cap sync android && cd android && ./gradlew assembleDebug';
+  'npm install && npm run build && npm install --no-save @capacitor/core @capacitor/cli @capacitor/android && npx cap add android && npm run android:configure && npx cap sync android && cd android && ./gradlew assembleDebug';
 
 export const SettingsHub: React.FC<SettingsHubProps> = ({
   settings,
@@ -69,6 +95,9 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
   fileCount,
   versionCount,
   activeFileName,
+  scheduledReminders = [],
+  initialTab = 'appearance',
+  onOpenNoteById,
   onUpdateSettings,
   onUpdateReaderPrefs,
   onOpenExportModal,
@@ -80,15 +109,36 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
   const { isInstallable, isInstalled, isNative, install } = usePWAInstall();
   const appVersion = getAppVersion();
   const repoUrl = getRepoUrl();
-  const [tab, setTab] = useState<SettingsTab>('appearance');
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [notifStatus, setNotifStatus] = useState<NativePermState>('prompt');
   const [storageStatus, setStorageStatus] = useState<NativePermState>('prompt');
   const [motionStatus, setMotionStatus] = useState<NativePermState>('prompt');
   const [fileHandlerRegistered, setFileHandlerRegistered] = useState<boolean>(isNative);
+  const [widgetCanPin, setWidgetCanPin] = useState<boolean>(false);
+  const [widgetInstalled, setWidgetInstalled] = useState<Record<string, number>>({});
   const [supportSubject, setSupportSubject] = useState('');
   const [supportBody, setSupportBody] = useState('');
   const [copiedTicket, setCopiedTicket] = useState(false);
   const [copiedApkCmd, setCopiedApkCmd] = useState(false);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
+  const notifPrefs = {
+    remindersEnabled: settings.notifications?.remindersEnabled !== false,
+    pomodoroAlertsEnabled: settings.notifications?.pomodoroAlertsEnabled !== false,
+    stepGoalAlertsEnabled: settings.notifications?.stepGoalAlertsEnabled !== false,
+  };
+
+  const updateNotifPrefs = (patch: Partial<typeof notifPrefs>) => {
+    onUpdateSettings({
+      notifications: {
+        ...notifPrefs,
+        ...patch,
+      },
+    });
+  };
 
   const handleCopyApkCmd = async () => {
     const ok = await copyTextSafely(CAPACITOR_APK_CMD);
@@ -108,6 +158,10 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
         setStorageStatus(snap.storage);
         setMotionStatus(snap.motion);
         setFileHandlerRegistered(snap.fileHandler === 'registered');
+      });
+      void getAndroidWidgetSupport().then((ws) => {
+        setWidgetCanPin(ws.canPin);
+        setWidgetInstalled(ws.installed || {});
       });
     };
     refresh();
@@ -163,26 +217,73 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
     );
   };
 
-  const handleCopySupportTicket = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const ticket = [
-      `FolioMD Support Ticket (${appVersion})`,
-      `Subject: ${supportSubject || 'General Inquiry'}`,
+  const handlePinWidget = async (widgetId: AndroidWidgetId, name: string) => {
+    if (!isNative) {
+      onShowToast('Install the Android APK to pin native home-screen widgets');
+      return;
+    }
+    const ok = await pinAndroidWidget(widgetId);
+    if (ok) {
+      onShowToast(`Pin request sent for "${name}"`);
+      window.setTimeout(() => {
+        void getAndroidWidgetSupport().then((ws) => {
+          setWidgetCanPin(ws.canPin);
+          setWidgetInstalled(ws.installed || {});
+        });
+      }, 1500);
+    } else {
+      onShowToast('Long-press your Android home screen → Widgets → FolioMD to place it');
+    }
+  };
+
+  const handleTestNotification = async () => {
+    if (notifStatus !== 'granted') {
+      const status = await requestNotificationPermission();
+      setNotifStatus(status);
+      if (status !== 'granted') {
+        onShowToast('Enable Notifications first to test alerts');
+        return;
+      }
+    }
+    const shown = await showSafeNotification(
+      'FolioMD Alerts Active',
+      'Scheduled @remind(), Pomodoro, and step goal notifications are working cleanly.',
+      { channel: 'reminders', deepLink: 'widgets' }
+    );
+    onShowToast(shown ? 'Test notification sent!' : 'Notifications blocked by system settings');
+  };
+
+  const buildDiagnosticTicket = () =>
+    [
+      `FolioMD Issue Report (${appVersion})`,
+      `Creator / Repo: ${CREATOR_HANDLE} (${repoUrl})`,
+      `Android Package: ${ANDROID_PACKAGE_ID}`,
+      `Subject: ${supportSubject || 'General Feedback / Issue'}`,
       `Vault Notes: ${fileCount} | Saved Versions: ${versionCount}`,
       `Theme: ${settings.themePreference} | Font: ${settings.fontPreference} | Padding: ${settings.paddingDensity}`,
       `Runtime: ${isNative ? 'Native Android APK' : 'Web / PWA'}`,
       `Platform: ${navigator.userAgent}`,
       `---`,
-      supportBody || '(No message provided)',
+      supportBody || '(Describe steps to reproduce or requested feature)',
     ].join('\n');
-    const ok = await copyTextSafely(ticket);
+
+  const handleCopySupportTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await copyTextSafely(buildDiagnosticTicket());
     if (ok) {
       setCopiedTicket(true);
-      onShowToast('Diagnostic support ticket copied to clipboard');
+      onShowToast('Diagnostic report copied to clipboard');
       setTimeout(() => setCopiedTicket(false), 2000);
     } else {
       onShowToast('Unable to access clipboard');
     }
+  };
+
+  const handleOpenGithubIssue = () => {
+    const title = supportSubject.trim() || `[${appVersion}] Issue / Feedback`;
+    const body = buildDiagnosticTicket();
+    const issueUrl = `${repoUrl}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+    void openSafeExternalUrl(issueUrl);
   };
 
   return (
@@ -196,10 +297,11 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
               {(
                 [
                   { id: 'appearance', label: 'Appearance', icon: Sliders },
+                  { id: 'widgets', label: 'Widgets & Alerts', icon: LayoutGrid },
                   { id: 'permissions', label: 'Permissions', icon: Shield },
                   { id: 'backup', label: isNative ? 'Export & Backup' : 'Export & APK', icon: Archive },
-                  { id: 'help', label: 'Help & Support', icon: HelpCircle },
-                  { id: 'policies', label: 'Policies & Legal', icon: Scale },
+                  { id: 'help', label: 'Issues & Help', icon: HelpCircle },
+                  { id: 'policies', label: 'About & Legal', icon: Scale },
                 ] as const
               ).map((t) => {
                 const active = tab === t.id;
@@ -365,6 +467,173 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
                     checked={readerPrefs.showFrontmatter}
                     onChange={(next) => onUpdateReaderPrefs({ showFrontmatter: next })}
                   />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 1B. 10 ANDROID HOME-SCREEN WIDGETS & SCHEDULED NOTIFICATIONS */}
+          {tab === 'widgets' && (
+            <div className="space-y-6">
+              <div className="pb-4 border-b border-[#E2E8F0] dark:border-[#232832] flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                    10 Home-Screen Widgets &amp; Smart Alerts
+                  </h1>
+                  <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
+                    Pin live feature-wise Android widgets to your home screen and manage background notifications across 3 dedicated channels.
+                  </p>
+                </div>
+                <span className="text-xs font-mono text-[#1D4ED8] dark:text-[#60A5FA] font-semibold">
+                  {ANDROID_WIDGET_CATALOG.length} Native Widgets
+                </span>
+              </div>
+
+              {/* Notification Channels & Test Controls */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] flex items-center gap-1.5">
+                    <Bell className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#3B82F6]" />
+                    <span>Background Notification Channels</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleTestNotification()}
+                      className="h-8 px-3 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 hover:bg-[#1E40AF] transition-colors"
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>Test Alert</span>
+                    </button>
+                    {isNative && (
+                      <button
+                        type="button"
+                        onClick={() => void openNativeNotificationSettings()}
+                        className="h-8 px-3 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] text-[11px] font-semibold inline-flex items-center gap-1 hover:border-[#1D4ED8] transition-colors"
+                      >
+                        <span>Android Channels</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="px-4 py-1.5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] divide-y divide-[#E2E8F0] dark:divide-[#232832]">
+                  <MacToggleRow
+                    label="Note @remind() & Deadline Alerts"
+                    description="Schedule background Android alarms for @remind(YYYY-MM-DD HH:MM | Label) entries"
+                    checked={notifPrefs.remindersEnabled}
+                    onChange={(next) => updateNotifPrefs({ remindersEnabled: next })}
+                  />
+                  <MacToggleRow
+                    label="Pomodoro Focus & Break Alerts"
+                    description="Notify natively when a 25m focus session or break finishes even in the background"
+                    checked={notifPrefs.pomodoroAlertsEnabled}
+                    onChange={(next) => updateNotifPrefs({ pomodoroAlertsEnabled: next })}
+                  />
+                  <MacToggleRow
+                    label="Daily Pedometer Step Goal Alerts"
+                    description="Celebrate when your active study-break steps reach your daily target"
+                    checked={notifPrefs.stepGoalAlertsEnabled}
+                    onChange={(next) => updateNotifPrefs({ stepGoalAlertsEnabled: next })}
+                  />
+                </div>
+              </div>
+
+              {/* Upcoming Scheduled Note Reminders */}
+              <div className="p-4 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                    Scheduled Note Reminders ({scheduledReminders.length})
+                  </span>
+                  <span className="font-mono text-[11px] text-[#64748B]">@remind(YYYY-MM-DD HH:MM)</span>
+                </div>
+                {scheduledReminders.length === 0 ? (
+                  <p className="text-xs text-[#64748B]">
+                    No scheduled reminders yet. Type <code className="font-mono">@remind(YYYY-MM-DD 09:00 | Review)</code> or use the Bell toolbar button in any note.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {scheduledReminders.slice(0, 6).map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => onOpenNoteById?.(r.fileId)}
+                        className="w-full p-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#232832] bg-white dark:bg-[#0B0D10] hover:border-[#1D4ED8] text-left flex items-center justify-between gap-2 text-xs transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-medium text-[#0F172A] dark:text-[#F1F5F9] truncate">
+                            {r.label}
+                          </div>
+                          <div className="text-[11px] text-[#64748B] truncate">{r.fileName}</div>
+                        </div>
+                        <span className="font-mono text-[11px] text-[#1D4ED8] dark:text-[#60A5FA] shrink-0 tabular-nums">
+                          {r.date} {r.time}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* All 10 Feature-Wise Android Home-Screen Widgets */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                    Android Home-Screen Widget Gallery (10 Widgets)
+                  </div>
+                  <span className="text-[11px] text-[#64748B]">
+                    {isNative
+                      ? widgetCanPin
+                        ? 'Tap Pin to place directly on your home screen'
+                        : 'Long-press Home Screen → Widgets → FolioMD'
+                      : 'Included natively in the Android APK'}
+                  </span>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {ANDROID_WIDGET_CATALOG.map((w, idx) => {
+                    const placedCount = widgetInstalled[w.id] || 0;
+                    return (
+                      <div
+                        key={w.id}
+                        className="p-4 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-mono font-semibold text-[#1D4ED8] dark:text-[#60A5FA]">
+                              #{String(idx + 1).padStart(2, '0')} · {w.category}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {placedCount > 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-[#15803D]/15 text-[#15803D] dark:text-[#4ADE80] text-[10px] font-semibold">
+                                  Placed ×{placedCount}
+                                </span>
+                              )}
+                              <span className="px-2 py-0.5 rounded-full border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] text-[10px] font-mono text-[#475569] dark:text-[#94A3B8]">
+                                {w.size}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="text-sm font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
+                            {w.name}
+                          </div>
+                          <p className="text-xs text-[#475569] dark:text-[#94A3B8] leading-relaxed">
+                            {w.description}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => void handlePinWidget(w.id, w.name)}
+                          className="w-full h-9 px-3 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] hover:border-[#1D4ED8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <Pin className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#60A5FA]" />
+                          <span>{isNative ? 'Pin to Home Screen' : 'Available in Android APK'}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -664,9 +933,9 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
 
               <div className="p-4 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <div className="text-sm font-semibold">Onboarding &amp; Starter Vault</div>
+                  <div className="text-sm font-semibold">Onboarding &amp; Starter Guide Vault</div>
                   <div className="text-xs text-[#64748B]">
-                    Replay the first-run permissions wizard or restore the pre-seeded study notes
+                    Replay the first-run permissions wizard or reset to the clean Welcome note &amp; Setup Guide folder
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5 w-full sm:w-auto">
@@ -691,29 +960,84 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
             </div>
           )}
 
-          {/* 4. HELP & SUPPORT CENTER */}
+          {/* 4. HELP, GITHUB ISSUES & SUPPORT CENTER */}
           {tab === 'help' && (
             <div className="space-y-6">
-              <div className="pb-4 border-b border-[#E2E8F0] dark:border-[#232832]">
-                <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-                  Help Center & Support
-                </h1>
-                <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
-                  Quick syntax guide, keyboard shortcuts, and diagnostic support ticket builder.
-                </p>
+              <div className="pb-4 border-b border-[#E2E8F0] dark:border-[#232832] flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                    GitHub Issues, Help &amp; Support
+                  </h1>
+                  <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
+                    Created by <strong className="text-[#0F172A] dark:text-[#F1F5F9]">{CREATOR_HANDLE}</strong> · Report bugs, request features, or open issues directly on GitHub.
+                  </p>
+                </div>
+                <span className="text-xs font-mono text-[#64748B]">{ANDROID_PACKAGE_ID}</span>
+              </div>
+
+              {/* Direct GitHub Repo & Issue Links */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void openSafeExternalUrl(`${repoUrl}/issues/new?template=bug_report.yml`)
+                  }
+                  className="p-4 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] hover:border-[#1D4ED8] text-left space-y-1.5 transition-colors"
+                >
+                  <div className="flex items-center justify-between text-[#B91C1C] dark:text-[#F87171]">
+                    <Bug className="w-4 h-4" />
+                    <ExternalLink className="w-3.5 h-3.5 text-[#64748B]" />
+                  </div>
+                  <div className="font-semibold text-sm text-[#0F172A] dark:text-[#F1F5F9]">
+                    Report a Bug
+                  </div>
+                  <p className="text-[#64748B]">Open structured bug report on GitHub Issues</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    void openSafeExternalUrl(`${repoUrl}/issues/new?template=feature_request.yml`)
+                  }
+                  className="p-4 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] hover:border-[#1D4ED8] text-left space-y-1.5 transition-colors"
+                >
+                  <div className="flex items-center justify-between text-[#1D4ED8] dark:text-[#60A5FA]">
+                    <Sparkles className="w-4 h-4" />
+                    <ExternalLink className="w-3.5 h-3.5 text-[#64748B]" />
+                  </div>
+                  <div className="font-semibold text-sm text-[#0F172A] dark:text-[#F1F5F9]">
+                    Request a Feature
+                  </div>
+                  <p className="text-[#64748B]">Suggest widgets, syntax, or Android improvements</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void openSafeExternalUrl(`${repoUrl}/issues`)}
+                  className="p-4 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] hover:border-[#1D4ED8] text-left space-y-1.5 transition-colors"
+                >
+                  <div className="flex items-center justify-between text-[#0F172A] dark:text-[#F1F5F9]">
+                    <Github className="w-4 h-4" />
+                    <ExternalLink className="w-3.5 h-3.5 text-[#64748B]" />
+                  </div>
+                  <div className="font-semibold text-sm text-[#0F172A] dark:text-[#F1F5F9]">
+                    GitHub Repository
+                  </div>
+                  <p className="text-[#64748B]">Browse issues, changelog &amp; releases by {CREATOR_HANDLE}</p>
+                </button>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-4 text-xs">
                 <div className="p-4 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] space-y-2">
                   <div className="font-semibold text-sm text-[#0F172A] dark:text-[#F1F5F9]">
-                    Multiple Inline Linking Syntax
+                    Multiple Inline Linking &amp; .md Import
                   </div>
                   <ul className="space-y-1.5 text-[#475569] dark:text-[#CBD5E1] font-mono">
                     <li>[[Note Name]] — Link to vault note</li>
                     <li>[[Note Name|Alias]] — Custom link text</li>
                     <li>[[Note Name#Heading]] — Jump to section</li>
                     <li>![[Note Name]] — Live inline note embed</li>
-                    <li>[Label](file.md) — Relative Markdown link</li>
+                    <li>Share/tap GitHub .md URL — Fetches content</li>
                   </ul>
                 </div>
 
@@ -726,7 +1050,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
                     <li>Ctrl/⌘ + B — Toggle Vault File Sidebar</li>
                     <li>Type / — Floating Slash Block Inserter</li>
                     <li>Type [[ or ![[ — Wikilink &amp; Embed Picker</li>
-                    <li>Esc — Dismiss floating menus</li>
+                    <li>Type @ — Dates, @remind() &amp; Page Mentions</li>
                   </ul>
                 </div>
               </div>
@@ -737,7 +1061,7 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
               >
                 <div className="flex items-center gap-2 text-sm font-semibold">
                   <LifeBuoy className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
-                  <span>Contact Support / Copy Diagnostic Report</span>
+                  <span>Submit Issue with Auto-Diagnostics</span>
                 </div>
                 <input
                   value={supportSubject}
@@ -752,13 +1076,23 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
                   placeholder="Describe steps to reproduce or how we can help..."
                   className="w-full p-3.5 text-xs rounded-xl border border-[#E2E8F0] dark:border-[#232832] bg-white dark:bg-[#0B0D10] resize-none outline-none focus:border-[#1D4ED8]"
                 />
-                <button
-                  type="submit"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 h-11 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:bg-[#1E40AF] transition-colors"
-                >
-                  {copiedTicket ? <Check className="w-3.5 h-3.5 shrink-0" /> : <LifeBuoy className="w-3.5 h-3.5 shrink-0" />}
-                  <span>{copiedTicket ? 'Diagnostic Copied' : 'Copy Support Ticket'}</span>
-                </button>
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleOpenGithubIssue}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-5 h-11 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:bg-[#1E40AF] transition-colors"
+                  >
+                    <Github className="w-3.5 h-3.5 shrink-0" />
+                    <span>Open Pre-Filled GitHub Issue</span>
+                  </button>
+                  <button
+                    type="submit"
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-5 h-11 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#0B0D10] text-xs font-semibold hover:border-[#1D4ED8] transition-colors"
+                  >
+                    {copiedTicket ? <Check className="w-3.5 h-3.5 text-[#15803D] shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
+                    <span>{copiedTicket ? 'Diagnostics Copied' : 'Copy Diagnostic Ticket'}</span>
+                  </button>
+                </div>
               </form>
             </div>
           )}
@@ -769,15 +1103,25 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
               <div className="pb-4 border-b border-[#E2E8F0] dark:border-[#232832] flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-                    Privacy Policy, Terms &amp; Licenses
+                    About FolioMD, Privacy &amp; Legal
                   </h1>
                   <p className="text-xs text-[#64748B] mt-1">
-                    Build {appVersion} · Offline-First Local &amp; Android APK Architecture
+                    Created by <strong className="text-[#0F172A] dark:text-[#F1F5F9]">{CREATOR_HANDLE}</strong> · Build {appVersion} · Package <code className="font-mono">{ANDROID_PACKAGE_ID}</code>
                   </p>
                 </div>
-                <span className="font-mono text-[#1D4ED8] dark:text-[#3B82F6] font-semibold">
-                  {appVersion}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void openSafeExternalUrl(repoUrl)}
+                    className="h-8 px-3 rounded-full border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] text-[#1D4ED8] dark:text-[#60A5FA] font-semibold inline-flex items-center gap-1.5 hover:border-[#1D4ED8]"
+                  >
+                    <Github className="w-3.5 h-3.5" />
+                    <span>{CREATOR_HANDLE}/FolioMD</span>
+                  </button>
+                  <span className="font-mono text-[#1D4ED8] dark:text-[#3B82F6] font-semibold">
+                    {appVersion}
+                  </span>
+                </div>
               </div>
 
               <section className="p-4 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] space-y-2">

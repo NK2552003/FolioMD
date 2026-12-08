@@ -1,7 +1,16 @@
 {
   "name": "foliomd",
   "private": true,
-  "version": "1.1.1",
+  "version": "1.1.1e1",
+  "author": "nk2552003",
+  "homepage": "https://github.com/NK2552003/FolioMD",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NK2552003/FolioMD.git"
+  },
+  "bugs": {
+    "url": "https://github.com/NK2552003/FolioMD/issues"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",

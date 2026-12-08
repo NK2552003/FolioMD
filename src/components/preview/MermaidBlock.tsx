@@ -1,14 +1,22 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import mermaid from 'mermaid';
 import { Check, Copy, Download, Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { copyTextSafely, registerBackHandler, saveBlobFile } from '../../utils/nativeBridge';
+
+type MermaidModule = typeof import('mermaid').default;
+let mermaidPromise: Promise<MermaidModule> | null = null;
+function loadMermaid(): Promise<MermaidModule> {
+  if (!mermaidPromise) {
+    mermaidPromise = import('mermaid').then((m) => m.default);
+  }
+  return mermaidPromise;
+}
 
 interface MermaidBlockProps {
   code: string;
   theme: 'light' | 'dark';
 }
 
-export const MermaidBlock: React.FC<MermaidBlockProps> = ({ code, theme }) => {
+export const MermaidBlock: React.FC<MermaidBlockProps> = React.memo(({ code, theme }) => {
   const uniqueId = useId().replace(/:/g, '');
   const [svg, setSvg] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +36,8 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = ({ code, theme }) => {
     let cancelled = false;
     async function renderDiagram() {
       try {
+        const mermaid = await loadMermaid();
+        if (cancelled) return;
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: 'strict',
@@ -250,4 +260,4 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = ({ code, theme }) => {
       )}
     </>
   );
-};
+});

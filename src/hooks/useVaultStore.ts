@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import JSZip from 'jszip';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   INITIAL_CITATIONS,
   INITIAL_COURSES,
@@ -48,16 +47,14 @@ function todayIso(): string {
 
 function buildInitialPedometer(): PedometerDay[] {
   const days: PedometerDay[] = [];
-  const baseSteps = [5420, 7180, 6310, 8240, 4950, 7690, 2340];
-  const baseMin = [46, 61, 52, 70, 41, 64, 20];
   for (let i = 6; i >= 0; i--) {
     const d = new Date();
     d.setDate(d.getDate() - i);
-    const idx = 6 - i;
+    const localDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     days.push({
-      date: d.toISOString().slice(0, 10),
-      steps: baseSteps[idx],
-      activeMin: baseMin[idx],
+      date: localDate,
+      steps: 0,
+      activeMin: 0,
     });
   }
   return days;
@@ -110,6 +107,11 @@ const DEFAULT_SETTINGS: AppSettings = {
   paddingDensity: 'comfortable',
   autoSnapshot: true,
   stepGoal: 8000,
+  notifications: {
+    remindersEnabled: true,
+    pomodoroAlertsEnabled: true,
+    stepGoalAlertsEnabled: true,
+  },
 };
 
 function loadInitialState(): PersistedState {
@@ -119,8 +121,8 @@ function loadInitialState(): PersistedState {
     databases: INITIAL_DATABASES,
     syncedBlocks: INITIAL_SYNCED_BLOCKS,
     activeFileId: INITIAL_FILES[0].id,
-    openTabIds: [INITIAL_FILES[0].id, INITIAL_FILES[1].id],
-    recentFileIds: [INITIAL_FILES[0].id, INITIAL_FILES[1].id, INITIAL_FILES[2].id],
+    openTabIds: [INITIAL_FILES[0].id],
+    recentFileIds: [INITIAL_FILES[0].id],
     versions: buildInitialVersions(INITIAL_FILES),
     mediaAssets: {},
     manualEvents: INITIAL_MANUAL_EVENTS,
@@ -155,6 +157,10 @@ function loadInitialState(): PersistedState {
     const mergedSettings: AppSettings = {
       ...DEFAULT_SETTINGS,
       ...(parsed.settings || {}),
+      notifications: {
+        ...DEFAULT_SETTINGS.notifications!,
+        ...(parsed.settings?.notifications || {}),
+      },
     };
     if (!parsed.settings && parsed.theme) {
       mergedSettings.themePreference = parsed.theme;
@@ -163,12 +169,9 @@ function loadInitialState(): PersistedState {
       ...defaults,
       ...parsed,
       files,
-      databases:
-        Array.isArray(parsed.databases) && parsed.databases.length > 0
-          ? parsed.databases
-          : defaults.databases,
+      databases: Array.isArray(parsed.databases) ? parsed.databases : defaults.databases,
       syncedBlocks:
-        parsed.syncedBlocks && Object.keys(parsed.syncedBlocks).length > 0
+        parsed.syncedBlocks && typeof parsed.syncedBlocks === 'object'
           ? parsed.syncedBlocks
           : defaults.syncedBlocks,
       activeFileId,
@@ -228,14 +231,42 @@ export function useVaultStore() {
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  // Persist locally (surface quota error instead of silent data loss)
+  // Debounced local persistence (avoids blocking Android WebView main thread on every keystroke)
+  const latestStateRef = useRef<PersistedState>(state);
+  latestStateRef.current = state;
+
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      setToast('Storage limit reached — remove large attachments or export a Vault ZIP');
-    }
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(latestStateRef.current));
+      } catch {
+        setToast('Storage limit reached — remove large attachments or export a Vault ZIP');
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
   }, [state]);
+
+  // Guarantee immediate flush before backgrounding or closing app
+  useEffect(() => {
+    const flushNow = () => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(latestStateRef.current));
+      } catch {
+        // quota already surfaced during normal saves
+      }
+    };
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    window.addEventListener('pagehide', flushNow);
+    window.addEventListener('beforeunload', flushNow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisChange);
+      window.removeEventListener('pagehide', flushNow);
+      window.removeEventListener('beforeunload', flushNow);
+    };
+  }, []);
 
   // Sync HTML theme, native Android system bars, system font follow, text scale, and padding density
   useEffect(() => {
@@ -271,6 +302,51 @@ export function useVaultStore() {
     [activeFiles, state.activeFileId]
   );
 
+  const scheduledReminders = useMemo(() => {
+    const list: Array<{
+      id: string;
+      fileId: string;
+      fileName: string;
+      date: string;
+      time: string;
+      label: string;
+      triggerAtMs: number;
+    }> = [];
+    for (const f of activeFiles) {
+      const lines = f.content.split(/\r?\n/);
+      let inFence = false;
+      lines.forEach((line, lineIdx) => {
+        if (/^\s*(`{3,}|~{3,})/.test(line)) {
+          inFence = !inFence;
+          return;
+        }
+        if (inFence) return;
+        const re = /@remind\((\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?(?:\s*\|\s*([^)]+))?\)/g;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(line)) !== null) {
+          const date = m[1];
+          const time = m[2] || '09:00';
+          const label = (m[3] || `Reminder: ${stripExtension(f.name)}`).trim();
+          const [y, mo, d] = date.split('-').map(Number);
+          const [hh, mm] = time.split(':').map(Number);
+          const triggerAtMs = new Date(y, (mo || 1) - 1, d || 1, hh || 9, mm || 0, 0, 0).getTime();
+          if (Number.isFinite(triggerAtMs)) {
+            list.push({
+              id: `rem-${f.id}-${lineIdx}-${m.index}`,
+              fileId: f.id,
+              fileName: stripExtension(f.name),
+              date,
+              time,
+              label,
+              triggerAtMs,
+            });
+          }
+        }
+      });
+    }
+    return list.sort((a, b) => a.triggerAtMs - b.triggerAtMs);
+  }, [activeFiles]);
+
   const allTimelineEvents = useMemo<StudyEvent[]>(() => {
     const fromNotes: StudyEvent[] = vaultIndex.allTasks
       .filter((t) => !!t.dueDate)
@@ -284,29 +360,19 @@ export function useVaultStore() {
         sourceFileId: t.fileId,
         sourceLineIndex: t.lineIndex,
       }));
-    const fromReminders: StudyEvent[] = [];
-    for (const f of activeFiles) {
-      const lines = f.content.split(/\r?\n/);
-      lines.forEach((line, lineIdx) => {
-        const re = /@remind\((\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?(?:\s*\|\s*([^)]+))?\)/g;
-        let m: RegExpExecArray | null;
-        while ((m = re.exec(line)) !== null) {
-          fromReminders.push({
-            id: `rem-${f.id}-${lineIdx}-${m.index}`,
-            title: `🔔 ${(m[3] || 'Page Reminder').trim()}${m[2] ? ` (${m[2]})` : ''}`,
-            course: stripExtension(f.name),
-            dueDate: m[1],
-            type: 'milestone',
-            completed: false,
-            sourceFileId: f.id,
-          });
-        }
-      });
-    }
+    const fromReminders: StudyEvent[] = scheduledReminders.map((rem) => ({
+      id: rem.id,
+      title: `🔔 ${rem.label} (${rem.time})`,
+      course: rem.fileName,
+      dueDate: rem.date,
+      type: 'milestone',
+      completed: false,
+      sourceFileId: rem.fileId,
+    }));
     return [...state.manualEvents, ...fromNotes, ...fromReminders].sort((a, b) =>
       a.dueDate.localeCompare(b.dueDate)
     );
-  }, [state.manualEvents, vaultIndex.allTasks, activeFiles]);
+  }, [state.manualEvents, vaultIndex.allTasks, scheduledReminders]);
 
   const allFlashcards = useMemo<FlashcardItem[]>(
     () => [...vaultIndex.allAutoCards, ...state.manualCards],
@@ -1062,6 +1128,7 @@ export function useVaultStore() {
 
   const exportVaultZip = useCallback(async () => {
     try {
+      const { default: JSZip } = await import('jszip');
       const zip = new JSZip();
       const folderLookup = new Map(state.folders.map((fo) => [fo.id, fo.name]));
       const usedPaths = new Set<string>();
@@ -1638,6 +1705,7 @@ export function useVaultStore() {
     theme: resolvedTheme,
     activeFile,
     vaultIndex,
+    scheduledReminders,
     allTimelineEvents,
     allFlashcards,
     toast,

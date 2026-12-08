@@ -17,6 +17,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import {
+  buildWidgetManifestReceivers,
+  generateAndroidWidgetsAndNotifications,
+} from './android-widgets-gen.mjs';
 
 const ROOT = process.cwd();
 const PWA_ONLY = process.argv.includes('--pwa-only');
@@ -32,7 +36,7 @@ function readCapacitorConfig() {
   const appIdMatch = raw.match(/appId\s*:\s*['"]([^'"]+)['"]/);
   const appNameMatch = raw.match(/appName\s*:\s*['"]([^'"]+)['"]/);
   return {
-    appId: appIdMatch?.[1] || 'com.foliomd.studio',
+    appId: appIdMatch?.[1] || 'com.nk2552003.foliomd',
     appName: appNameMatch?.[1] || 'FolioMD',
   };
 }
@@ -55,7 +59,9 @@ function readDynamicVersion() {
   let versionCode = Number.isFinite(envCode) && envCode > 0 ? envCode : 0;
   if (!versionCode) {
     const parts = versionName.split('.').map((n) => Number.parseInt(n, 10) || 0);
-    versionCode = Math.max(1, parts[0] * 10000 + (parts[1] || 0) * 100 + (parts[2] || 0));
+    const suffixMatch = versionName.match(/[a-zA-Z]+(\d+)$/);
+    const suffixNum = suffixMatch ? Number.parseInt(suffixMatch[1], 10) : 0;
+    versionCode = Math.max(1, parts[0] * 10000 + (parts[1] || 0) * 100 + (parts[2] || 0) + suffixNum);
   }
   return { versionName, versionCode };
 }
@@ -467,9 +473,10 @@ const MANIFEST_XML = `<?xml version="1.0" encoding="utf-8"?>
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Notifications (Android 13+ runtime permission) -->
+    <!-- Notifications (Android 13+ runtime permission) & Boot Restoration -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Pedometer / Accelerometer & Study Sessions -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
@@ -492,6 +499,8 @@ const MANIFEST_XML = `<?xml version="1.0" encoding="utf-8"?>
 
     <application
         android:allowBackup="true"
+        android:hardwareAccelerated="true"
+        android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -531,7 +540,17 @@ const MANIFEST_XML = `<?xml version="1.0" encoding="utf-8"?>
                 <data android:mimeType="text/markdown" />
             </intent-filter>
 
+            <!-- Deep Links from Home-Screen Widgets & Native Notifications -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="foliomd" />
+            </intent-filter>
+
         </activity>
+
+${buildWidgetManifestReceivers()}
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -604,16 +623,21 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 @CapacitorPlugin(name = "FolioMDNative")
 public class FolioMDNativePlugin extends Plugin {
 
     private static final String PREFS_NAME = "foliomd_native_prefs";
-    private static final String CHANNEL_ID = "foliomd_study_alerts";
 
     private ActivityResultLauncher<String[]> permissionLauncher;
     private PluginCall pendingPermissionCall;
@@ -623,26 +647,11 @@ public class FolioMDNativePlugin extends Plugin {
     @Override
     public void load() {
         super.load();
-        createNotificationChannel();
+        FolioMDNotificationReceiver.ensureChannels(getContext());
         permissionLauncher = getBridge().registerForActivityResult(
             new ActivityResultContracts.RequestMultiplePermissions(),
             this::onPermissionsResult
         );
-    }
-
-    private void createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID,
-                "Study & Deadline Alerts",
-                NotificationManager.IMPORTANCE_HIGH
-            );
-            channel.setDescription("Pomodoro timer completions and study deadline reminders");
-            NotificationManager nm = getContext().getSystemService(NotificationManager.class);
-            if (nm != null) {
-                nm.createNotificationChannel(channel);
-            }
-        }
     }
 
     private SharedPreferences getPrefs() {
@@ -811,33 +820,150 @@ public class FolioMDNativePlugin extends Plugin {
     public void showNotification(PluginCall call) {
         String title = call.getString("title", "${appName}");
         String body = call.getString("body", "");
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (
-                ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                JSObject ret = new JSObject();
-                ret.put("shown", false);
-                call.resolve(ret);
-                return;
-            }
-        }
-
-        createNotificationChannel();
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(getContext(), CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_foliomd)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true);
-
-        NotificationManagerCompat.from(getContext()).notify((int) (System.currentTimeMillis() & 0xffff), builder.build());
-
+        String channel = call.getString("channel", "reminders");
+        String deepLink = call.getString("deepLink", "editor");
+        int notifId = (int) (System.currentTimeMillis() & 0xffff);
+        boolean shown = FolioMDNotificationReceiver.postNotification(
+            getContext(),
+            title,
+            body,
+            channel,
+            deepLink,
+            notifId
+        );
         JSObject ret = new JSObject();
-        ret.put("shown", true);
+        ret.put("shown", shown);
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void scheduleNotification(PluginCall call) {
+        String id = call.getString("id", "sched-" + System.currentTimeMillis());
+        String title = call.getString("title", "${appName} Reminder");
+        String body = call.getString("body", "");
+        Long triggerAtMs = call.getLong("triggerAtMs", 0L);
+        String channel = call.getString("channel", "reminders");
+        String deepLink = call.getString("deepLink", "timeline");
+        boolean scheduled = FolioMDNotificationReceiver.scheduleAlarm(
+            getContext(),
+            id,
+            title,
+            body,
+            triggerAtMs != null ? triggerAtMs : 0L,
+            channel,
+            deepLink
+        );
+        JSObject ret = new JSObject();
+        ret.put("scheduled", scheduled);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void cancelNotification(PluginCall call) {
+        String id = call.getString("id", "");
+        FolioMDNotificationReceiver.cancelAlarm(getContext(), id);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void syncScheduledReminders(PluginCall call) {
+        String itemsJson = call.getString("itemsJson", "[]");
+        int count = FolioMDNotificationReceiver.syncScheduledReminders(getContext(), itemsJson);
+        JSObject ret = new JSObject();
+        ret.put("scheduledCount", count);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openNotificationSettings(PluginCall call) {
+        Intent intent = new Intent();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+        } else {
+            intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.fromParts("package", getContext().getPackageName(), null));
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(intent);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void syncWidgetState(PluginCall call) {
+        String stateJson = call.getString("stateJson", "{}");
+        FolioMDWidgetStore.saveState(getContext(), stateJson);
+        JSObject ret = new JSObject();
+        ret.put("synced", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void pinWidget(PluginCall call) {
+        String widgetId = call.getString("widgetId", "");
+        boolean requested = FolioMDWidgetStore.pinWidget(getContext(), widgetId);
+        JSObject ret = new JSObject();
+        ret.put("requested", requested);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getWidgetSupport(PluginCall call) {
+        call.resolve(FolioMDWidgetStore.getWidgetSupport(getContext()));
+    }
+
+    @PluginMethod
+    public void fetchTextUrl(PluginCall call) {
+        String urlStr = call.getString("url", "").trim();
+        if (!(urlStr.startsWith("https://") || urlStr.startsWith("http://"))) {
+            call.reject("Only http/https URLs are permitted");
+            return;
+        }
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(urlStr);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(true);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(12000);
+                conn.setRequestProperty("User-Agent", "${appName}/Android");
+                conn.setRequestProperty("Accept", "text/plain, text/markdown, */*");
+                int status = conn.getResponseCode();
+                if (status >= 200 && status < 300) {
+                    try (
+                        InputStream is = conn.getInputStream();
+                        BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))
+                    ) {
+                        StringBuilder sb = new StringBuilder();
+                        char[] buf = new char[4096];
+                        int n;
+                        int total = 0;
+                        while ((n = reader.read(buf)) != -1 && total < 2_000_000) {
+                            sb.append(buf, 0, n);
+                            total += n;
+                        }
+                        JSObject ret = new JSObject();
+                        ret.put("ok", true);
+                        ret.put("status", status);
+                        ret.put("text", sb.toString());
+                        call.resolve(ret);
+                    }
+                } else {
+                    JSObject ret = new JSObject();
+                    ret.put("ok", false);
+                    ret.put("status", status);
+                    call.resolve(ret);
+                }
+            } catch (Exception ex) {
+                JSObject ret = new JSObject();
+                ret.put("ok", false);
+                ret.put("error", ex.getMessage() != null ? ex.getMessage() : "Network error");
+                call.resolve(ret);
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
     }
 
     @PluginMethod
@@ -1078,6 +1204,9 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.view.View;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
@@ -1096,6 +1225,15 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FolioMDNativePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+
+        // Android WebView rendering & caching optimizations
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            WebView wv = getBridge().getWebView();
+            wv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            WebSettings ws = wv.getSettings();
+            ws.setDomStorageEnabled(true);
+            ws.setCacheMode(WebSettings.LOAD_DEFAULT);
+        }
 
         // Route Android hardware & gesture Back press into the web app first
         getOnBackPressedDispatcher().addCallback(
@@ -1137,13 +1275,23 @@ public class MainActivity extends BridgeActivity {
 
         if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
             Uri uri = intent.getData();
-            String content = readTextFromUri(uri);
-            if (content != null) {
+            if ("foliomd".equalsIgnoreCase(uri.getScheme())) {
+                String route = uri.getHost() != null ? uri.getHost() : "editor";
+                String rawPath = uri.getPath() != null ? uri.getPath().replaceFirst("^/", "") : "";
                 payload = new JSObject();
-                payload.put("type", "file");
-                payload.put("fileName", resolveDisplayName(uri));
-                payload.put("mimeType", intent.getType() != null ? intent.getType() : "text/markdown");
-                payload.put("content", content);
+                payload.put("type", "deeplink");
+                payload.put("route", route);
+                payload.put("param", Uri.decode(rawPath));
+                payload.put("url", uri.toString());
+            } else {
+                String content = readTextFromUri(uri);
+                if (content != null) {
+                    payload = new JSObject();
+                    payload.put("type", "file");
+                    payload.put("fileName", resolveDisplayName(uri));
+                    payload.put("mimeType", intent.getType() != null ? intent.getType() : "text/markdown");
+                    payload.put("content", content);
+                }
             }
         } else if (Intent.ACTION_SEND.equals(action)) {
             String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
@@ -1218,6 +1366,9 @@ public class MainActivity extends BridgeActivity {
 
 writeFileEnsureDir(path.join(javaPkgDir, 'FolioMDNativePlugin.java'), PLUGIN_JAVA);
 writeFileEnsureDir(path.join(javaPkgDir, 'MainActivity.java'), MAIN_ACTIVITY_JAVA);
+
+// 3H-2. Generate all 10 native Android home-screen widgets & 3-channel scheduled notification receiver
+generateAndroidWidgetsAndNotifications({ resDir, javaPkgDir, appId, appName });
 
 // 3I. Patch android/app/build.gradle dynamically with versionCode & versionName
 const appGradlePath = path.join(androidDir, 'app', 'build.gradle');

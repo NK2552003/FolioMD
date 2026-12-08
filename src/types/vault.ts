@@ -312,6 +312,24 @@ export type FontPreference = 'system' | 'sans' | 'serif';
 export type TextScale = 'compact' | 'default' | 'large' | 'xlarge';
 export type PaddingDensity = 'compact' | 'comfortable' | 'relaxed';
 
+export type AndroidWidgetId =
+  | 'quick_capture'
+  | 'recent_notes'
+  | 'pomodoro'
+  | 'deadlines'
+  | 'flashcard'
+  | 'pedometer'
+  | 'vault_stats'
+  | 'study_hub'
+  | 'pinned_note'
+  | 'gpa';
+
+export interface NotificationPrefs {
+  remindersEnabled: boolean;
+  pomodoroAlertsEnabled: boolean;
+  stepGoalAlertsEnabled: boolean;
+}
+
 export interface AppSettings {
   themePreference: ThemePreference;
   fontPreference: FontPreference;
@@ -319,6 +337,7 @@ export interface AppSettings {
   paddingDensity: PaddingDensity;
   autoSnapshot: boolean;
   stepGoal: number;
+  notifications?: NotificationPrefs;
 }
 
 export type AppSection = 'editor' | 'explorer' | 'database' | 'graph' | 'timeline' | 'study' | 'settings';

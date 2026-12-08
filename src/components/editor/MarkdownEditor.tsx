@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { registerBackHandler } from '../../utils/nativeBridge';
 import {
@@ -65,8 +65,13 @@ import type {
 import { stripExtension } from '../../utils/autoDetect';
 import { MarkdownPreview } from '../preview/MarkdownPreview';
 import { HangingRopes } from '../ui/HangingRopes';
-import { NotionBlockEditor } from './NotionBlockEditor';
-import { VersionHistoryModal } from './VersionHistoryModal';
+
+const NotionBlockEditor = lazy(() =>
+  import('./NotionBlockEditor').then((m) => ({ default: m.NotionBlockEditor }))
+);
+const VersionHistoryModal = lazy(() =>
+  import('./VersionHistoryModal').then((m) => ({ default: m.VersionHistoryModal }))
+);
 
 interface MarkdownEditorProps {
   file: VaultFile;
@@ -119,9 +124,10 @@ interface MarkdownEditorProps {
   onUpdateDatabaseCell: (dbId: string, rowId: string, colId: string, value: string) => void;
   onAddDatabaseRowSimple: (dbId: string, title: string) => void;
   onOpenDatabases: () => void;
+  onImportRemoteMarkdownUrl?: (url: string) => void;
 }
 
-export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
+export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   file,
   folders,
   allFiles,
@@ -170,6 +176,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   onUpdateDatabaseCell,
   onAddDatabaseRowSimple,
   onOpenDatabases,
+  onImportRemoteMarkdownUrl,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -968,8 +975,12 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                 icon: Database,
                 label: 'Embed Inline Database',
                 action: () => {
-                  const firstDb = databases[0]?.id || 'db-courses';
-                  insertAtCursor(`\n:::database[${firstDb}]\n`);
+                  const firstDb = databases[0]?.id;
+                  if (firstDb) {
+                    insertAtCursor(`\n:::database[${firstDb}]\n`);
+                  } else {
+                    onOpenDatabases();
+                  }
                 },
               },
               { icon: ListTree, label: 'In-Page Table of Contents', action: () => insertAtCursor('\n[[toc]]\n') },
@@ -1371,36 +1382,42 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
         {/* WYSIWYG Drag-and-Drop Notion Block Editor Pane */}
         {viewMode === 'blocks' && (
           <div
-            className={`flex-1 relative overflow-y-auto bg-white dark:bg-[#0B0D10] ${
+            className={`flex-1 min-w-0 relative overflow-y-auto overflow-x-hidden bg-white dark:bg-[#0B0D10] ${
               openTabs.length > 1 ? 'safe-pt-editor-tabs' : 'safe-pt-editor'
             }`}
           >
-            <NotionBlockEditor
-              file={file}
-              folder={activeFolder}
-              allFiles={allFiles}
-              analytics={analytics}
-              theme={theme}
-              readerPrefs={readerPrefs}
-              mediaAssets={mediaAssets}
-              databases={databases}
-              syncedBlocks={syncedBlocks}
-              onChangeContent={onChangeContent}
-              onSelectFile={onSelectFile}
-              onCreateSubPage={onCreateSubPage}
-              onUpdatePageMeta={onUpdatePageMeta}
-              onAddPageProperty={onAddPageProperty}
-              onUpdatePageProperty={onUpdatePageProperty}
-              onDeletePageProperty={onDeletePageProperty}
-              onToggleStar={onToggleStar}
-              onDuplicate={onDuplicate}
-              onOpenExplorer={onOpenExplorer}
-              onUpdateSyncedBlock={onUpdateSyncedBlock}
-              onCreateSyncedBlock={onCreateSyncedBlock}
-              onUpdateDatabaseCell={onUpdateDatabaseCell}
-              onAddDatabaseRowSimple={onAddDatabaseRowSimple}
-              onOpenDatabases={onOpenDatabases}
-            />
+            <Suspense
+              fallback={
+                <div className="p-8 text-center text-xs text-[#64748B]">Loading Block Editor...</div>
+              }
+            >
+              <NotionBlockEditor
+                file={file}
+                folder={activeFolder}
+                allFiles={allFiles}
+                analytics={analytics}
+                theme={theme}
+                readerPrefs={readerPrefs}
+                mediaAssets={mediaAssets}
+                databases={databases}
+                syncedBlocks={syncedBlocks}
+                onChangeContent={onChangeContent}
+                onSelectFile={onSelectFile}
+                onCreateSubPage={onCreateSubPage}
+                onUpdatePageMeta={onUpdatePageMeta}
+                onAddPageProperty={onAddPageProperty}
+                onUpdatePageProperty={onUpdatePageProperty}
+                onDeletePageProperty={onDeletePageProperty}
+                onToggleStar={onToggleStar}
+                onDuplicate={onDuplicate}
+                onOpenExplorer={onOpenExplorer}
+                onUpdateSyncedBlock={onUpdateSyncedBlock}
+                onCreateSyncedBlock={onCreateSyncedBlock}
+                onUpdateDatabaseCell={onUpdateDatabaseCell}
+                onAddDatabaseRowSimple={onAddDatabaseRowSimple}
+                onOpenDatabases={onOpenDatabases}
+              />
+            </Suspense>
           </div>
         )}
 
@@ -1412,7 +1429,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
               const maxScroll = el.scrollHeight - el.clientHeight;
               setReadProgress(maxScroll > 20 ? Math.min(100, Math.round((el.scrollTop / maxScroll) * 100)) : 0);
             }}
-            className={`${viewMode === 'split' ? 'w-1/2' : 'flex-1'} relative overflow-y-auto bg-white dark:bg-[#0B0D10] ${
+            className={`${viewMode === 'split' ? 'w-1/2' : 'flex-1'} min-w-0 relative overflow-y-auto overflow-x-hidden bg-white dark:bg-[#0B0D10] ${
               viewMode === 'read'
                 ? openTabs.length > 1
                   ? 'safe-pt-editor-tabs'
@@ -1457,6 +1474,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
               onUpdateDatabaseCell={onUpdateDatabaseCell}
               onAddDatabaseRowSimple={onAddDatabaseRowSimple}
               onOpenDatabases={onOpenDatabases}
+              onImportRemoteMarkdownUrl={onImportRemoteMarkdownUrl}
             />
           </div>
         )}
@@ -1890,14 +1908,18 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
       </div>
 
       {/* Version History & Diff Modal */}
-      <VersionHistoryModal
-        open={showVersions}
-        file={file}
-        versions={versions}
-        onClose={() => setShowVersions(false)}
-        onCreateSnapshot={onCreateSnapshot}
-        onRestoreVersion={onRestoreVersion}
-      />
+      {showVersions && (
+        <Suspense fallback={null}>
+          <VersionHistoryModal
+            open={showVersions}
+            file={file}
+            versions={versions}
+            onClose={() => setShowVersions(false)}
+            onCreateSnapshot={onCreateSnapshot}
+            onRestoreVersion={onRestoreVersion}
+          />
+        </Suspense>
+      )}
     </div>
   );
-};
+});
