@@ -134,12 +134,12 @@ export const NotionPageHeader: React.FC<NotionPageHeaderProps> = ({
   };
 
   return (
-    <div className="mb-6">
+    <div className="mb-2.5 space-y-2">
       {/* Cover Banner */}
       {coverStyle && (
         <div
           style={coverStyle}
-          className="relative h-28 sm:h-36 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] mb-4 overflow-hidden group"
+          className="relative h-28 sm:h-36 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] overflow-hidden group"
         >
           {!file.locked && (
             <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 opacity-95 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
@@ -168,7 +168,7 @@ export const NotionPageHeader: React.FC<NotionPageHeaderProps> = ({
       )}
 
       {/* Breadcrumbs + Quick Notion Page Controls (Single crisp row — icons always anchored right) */}
-      <div className="flex items-center justify-between gap-2 mb-3 text-xs text-[#64748B] dark:text-[#94A3B8]">
+      <div className="flex items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
         <div className="flex items-center gap-1 flex-1 min-w-0 overflow-x-auto no-scrollbar">
           <button
             type="button"
@@ -312,15 +312,8 @@ export const NotionPageHeader: React.FC<NotionPageHeaderProps> = ({
           });
         }
 
-        const mobileGridCols =
-          quickActions.length === 1
-            ? 'grid-cols-1'
-            : quickActions.length === 3
-              ? 'grid-cols-3'
-              : 'grid-cols-2';
-
         return (
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 mb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5">
             {file.icon && (
               <div className="flex items-center justify-between sm:justify-start gap-2 shrink-0">
                 <button
@@ -329,7 +322,7 @@ export const NotionPageHeader: React.FC<NotionPageHeaderProps> = ({
                     setShowIconPicker((v) => !v);
                     setShowCoverPicker(false);
                   }}
-                  className="text-3xl sm:text-4xl leading-none p-1.5 rounded-xl hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] transition-colors"
+                  className="text-3xl sm:text-4xl leading-none p-1 rounded-xl hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] transition-colors"
                   title="Change page icon"
                 >
                   {file.icon}
@@ -343,21 +336,21 @@ export const NotionPageHeader: React.FC<NotionPageHeaderProps> = ({
               </div>
             )}
 
-            <div className={`w-full sm:w-auto grid ${mobileGridCols} sm:flex sm:flex-wrap items-center gap-1.5 text-xs`}>
+            <div className="w-full sm:w-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap text-[11px] sm:text-xs">
               {quickActions.map((act) => (
                 <button
                   key={act.key}
                   type="button"
                   onClick={act.onClick}
-                  className={`w-full sm:w-auto h-9 sm:h-8 px-2.5 rounded-xl sm:rounded-lg border border-[#E2E8F0] dark:border-[#232832] sm:border-transparent bg-[#F8F9FA] dark:bg-[#13161B] sm:bg-transparent inline-flex items-center justify-center sm:justify-start gap-1.5 font-medium transition-colors min-w-0 ${
+                  className={`h-7 px-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#232832] sm:border-transparent bg-[#F8F9FA] dark:bg-[#13161B] sm:bg-transparent inline-flex items-center justify-center gap-1.5 font-medium transition-colors whitespace-nowrap shrink-0 ${
                     act.accent
                       ? 'text-[#1D4ED8] dark:text-[#60A5FA] hover:border-[#1D4ED8] sm:hover:bg-[#F1F5F9] dark:sm:hover:bg-[#1A1F27]'
                       : 'text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#F1F5F9] hover:border-[#CBD5E1] dark:hover:border-[#333B48] sm:hover:bg-[#F1F5F9] dark:sm:hover:bg-[#1A1F27]'
                   }`}
                 >
                   <act.icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="sm:hidden truncate">{act.shortLabel}</span>
-                  <span className="hidden sm:inline truncate">{act.label}</span>
+                  <span className="sm:hidden">{act.shortLabel}</span>
+                  <span className="hidden sm:inline">{act.label}</span>
                 </button>
               ))}
               {file.locked && (
@@ -379,7 +372,7 @@ export const NotionPageHeader: React.FC<NotionPageHeaderProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.14 }}
-            className="mb-4 p-3.5 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] space-y-2.5"
+            className="p-3.5 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] space-y-2.5"
           >
             <div className="flex items-center justify-between text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
               <span>Choose Page Icon</span>
@@ -436,7 +429,7 @@ export const NotionPageHeader: React.FC<NotionPageHeaderProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.14 }}
-            className="mb-4 p-3.5 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] space-y-2.5"
+            className="p-3.5 rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] space-y-2.5"
           >
             <div className="flex items-center justify-between text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
               <span>Select Architectural Cover</span>
@@ -479,7 +472,7 @@ export const NotionPageHeader: React.FC<NotionPageHeaderProps> = ({
 
       {/* Notion Page Properties Table */}
       {(properties.length > 0 || showAddProp) && (
-        <div className="mb-4 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] overflow-hidden">
+        <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] overflow-hidden">
           {properties.length > 0 && (
             <div className="divide-y divide-[#E2E8F0] dark:divide-[#232832]">
               {properties.map((prop) => (
@@ -596,7 +589,7 @@ export const NotionPageHeader: React.FC<NotionPageHeaderProps> = ({
       )}
       {/* Nested Child Sub-Pages Strip */}
       {childSubPages.length > 0 && (
-        <div className="mb-4 p-3 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] space-y-2">
+        <div className="p-3 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] space-y-2">
           <div className="flex items-center justify-between text-[11px] font-semibold text-[#64748B]">
             <span>Sub-Pages ({childSubPages.length})</span>
             {onCreateSubPage && (

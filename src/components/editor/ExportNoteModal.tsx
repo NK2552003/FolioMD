@@ -386,6 +386,7 @@ export const ExportNoteModal: React.FC<ExportNoteModalProps> = ({
                       analytics={analytics}
                       theme={exportTheme}
                       readerPrefs={{ ...readerPrefs, maxWidth: 'wide' }}
+                      embedded
                       onWikilinkClick={() => {}}
                       onTagClick={() => {}}
                       onToggleTask={() => {}}

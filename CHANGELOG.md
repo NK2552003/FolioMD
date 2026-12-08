@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Preview & Layout Rendering Gaps**: Eliminated excess top/bottom whitespace and overlap gaps across Preview, Blocks, Editor, Export PDF Preview, Knowledge Graph, Settings, Databases, Timeline, and Study views (calibrated exact safe-area top offsets for all header/ribbon/tab layers & editor overlays, removed double top padding, compacted mobile `NotionPageHeader` actions into a single strip, removed excess `.katex-display` card margins, stripped blank-line gaps in note transclusions/callouts/blockquotes and first/last markdown blocks, removed redundant nested margins in `NotionBlockEditor`, and removed mobile dock bottom padding inside `ExportNoteModal`), and fixed broken inline wrapping/centering on multi-word wikilinks (`[[Note#Section]]`), relative `.md` links, `@[Page]` mentions, citations, tags, `<mark>`/`<kbd>`, reminder/date chips, and frontmatter tag rows.
+
 ## [v1.1.0] - 2026-12-08
 
 ### Added

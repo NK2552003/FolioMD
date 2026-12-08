@@ -553,23 +553,27 @@ export const InlineReminderChip: React.FC<{
   };
 
   return (
-    <button
-      type="button"
-      onClick={triggerNotification}
-      title="Click to test/enable browser reminder notification"
-      className={`inline-flex items-center gap-1 mx-0.5 px-2 py-0.5 rounded-lg text-xs font-medium align-baseline transition-colors ${
+    <a
+      href="#"
+      role="button"
+      onClick={(e) => {
+        e.preventDefault();
+        void triggerNotification();
+      }}
+      title="Tap to test/enable reminder notification"
+      className={`inline text-left px-1.5 py-0.5 rounded-md text-xs font-medium align-baseline break-words [box-decoration-break:clone] transition-colors ${
         rel.urgent
           ? 'bg-[#FEE2E2] dark:bg-[#450A0A] text-[#B91C1C] dark:text-[#FCA5A5]'
           : 'bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 text-[#1D4ED8] dark:text-[#60A5FA]'
       }`}
     >
-      <Bell className="w-3 h-3 shrink-0" />
+      <Bell className="inline-block w-3 h-3 align-[-0.12em] mr-1" />
       <span className="font-mono tabular-nums">
         @{rel.label}
         {time ? ` ${time}` : ''}
       </span>
-      {label && <span className="font-sans">· {label}</span>}
-    </button>
+      {label && <span className="font-sans"> · {label}</span>}
+    </a>
   );
 };
 
@@ -577,14 +581,14 @@ export const InlineDateMentionChip: React.FC<{ date: string }> = ({ date }) => {
   const rel = formatRelativeDateBadge(date);
   return (
     <span
-      className={`inline-flex items-center gap-1 mx-0.5 px-2 py-0.5 rounded-lg text-xs font-mono tabular-nums align-baseline ${
+      className={`inline px-1.5 py-0.5 rounded-md text-xs font-mono tabular-nums align-baseline [box-decoration-break:clone] ${
         rel.urgent
           ? 'bg-[#FEF3C7] dark:bg-[#342510] text-[#B45309] dark:text-[#FBBF24]'
           : 'bg-[#F1F5F9] dark:bg-[#1A1F27] text-[#475569] dark:text-[#CBD5E1]'
       }`}
     >
-      <Calendar className="w-3 h-3 shrink-0" />
-      <span>@{rel.label}</span>
+      <Calendar className="inline-block w-3 h-3 align-[-0.12em] mr-1" />
+      @{rel.label}
     </span>
   );
 };

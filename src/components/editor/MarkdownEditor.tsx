@@ -944,7 +944,8 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                 icon: Bell,
                 label: 'Date Reminder (@remind)',
                 action: () => {
-                  const tmr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+                  const d = new Date(Date.now() + 86400000);
+                  const tmr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
                   insertAtCursor(`@remind(${tmr} 09:00 | Review notes) `);
                 },
               },
@@ -1056,7 +1057,11 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
           >
 
             {isDraggingImage && (
-              <div className="pointer-events-none absolute inset-x-4 top-[10.5rem] z-30 py-3 px-4 rounded-xl border border-dashed border-[#1D4ED8] dark:border-[#3B82F6] bg-white/95 dark:bg-[#13161B]/95 text-center text-xs font-medium text-[#1D4ED8] dark:text-[#3B82F6]">
+              <div
+                className={`pointer-events-none absolute inset-x-4 z-30 py-3 px-4 rounded-xl border border-dashed border-[#1D4ED8] dark:border-[#3B82F6] bg-white/95 dark:bg-[#13161B]/95 text-center text-xs font-medium text-[#1D4ED8] dark:text-[#3B82F6] ${
+                  openTabs.length > 1 ? 'safe-top-editor-overlay-tabs' : 'safe-top-editor-overlay'
+                }`}
+              >
                 Drop image here to attach & embed in Markdown
               </div>
             )}
@@ -1065,7 +1070,9 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
             {hasSelection && (
               <div
                 onPointerDown={(e) => e.preventDefault()}
-                className="absolute top-[calc(10.5rem+var(--sat))] left-1/2 -translate-x-1/2 z-30 flex items-center gap-0.5 p-1 rounded-full floating-capsule"
+                className={`absolute left-1/2 -translate-x-1/2 z-30 flex items-center gap-0.5 p-1 rounded-full floating-capsule ${
+                  openTabs.length > 1 ? 'safe-top-editor-overlay-tabs' : 'safe-top-editor-overlay'
+                }`}
               >
                 <button
                   type="button"
@@ -1120,7 +1127,11 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
 
             {/* Floating Slash Command Menu */}
             {slashOpen && (
-              <div className="absolute left-4 top-[10.5rem] z-40 w-80 max-h-80 overflow-y-auto rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-xl p-2">
+              <div
+                className={`absolute left-4 z-40 w-80 max-w-[calc(100%-2rem)] max-h-80 overflow-y-auto rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-xl p-2 ${
+                  openTabs.length > 1 ? 'safe-top-editor-overlay-tabs' : 'safe-top-editor-overlay'
+                }`}
+              >
                 <div className="flex items-center justify-between px-2.5 pb-1.5 mb-1 border-b border-[#E2E8F0] dark:border-[#232832] text-xs font-semibold text-[#475569] dark:text-[#94A3B8]">
                   <span>Insert Block {slashQuery ? `· "${slashQuery}"` : ''}</span>
                   <button
@@ -1163,7 +1174,11 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
 
             {/* Floating [[Wikilink]], [[Note#Heading]], and ![[Embed]] Autocomplete */}
             {wikilinkOpen && (
-              <div className="absolute left-4 top-[10.5rem] z-40 w-80 max-h-72 overflow-y-auto rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-xl p-2">
+              <div
+                className={`absolute left-4 z-40 w-80 max-w-[calc(100%-2rem)] max-h-72 overflow-y-auto rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-xl p-2 ${
+                  openTabs.length > 1 ? 'safe-top-editor-overlay-tabs' : 'safe-top-editor-overlay'
+                }`}
+              >
                 <div className="flex items-center justify-between px-2.5 pb-1.5 mb-1 border-b border-[#E2E8F0] dark:border-[#232832] text-xs font-semibold text-[#1D4ED8] dark:text-[#3B82F6]">
                   <span>{wikilinkEmbedMode ? 'Embed Live Note ![[...]]' : 'Link Note or #Heading'}</span>
                   <button
@@ -1209,7 +1224,11 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
 
             {/* Floating @ Mention & Date Reminder Autocomplete */}
             {mentionOpen && (
-              <div className="absolute left-4 top-[10.5rem] z-40 w-80 max-h-72 overflow-y-auto rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-xl p-2">
+              <div
+                className={`absolute left-4 z-40 w-80 max-w-[calc(100%-2rem)] max-h-72 overflow-y-auto rounded-2xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] shadow-xl p-2 ${
+                  openTabs.length > 1 ? 'safe-top-editor-overlay-tabs' : 'safe-top-editor-overlay'
+                }`}
+              >
                 <div className="flex items-center justify-between px-2.5 pb-1.5 mb-1 border-b border-[#E2E8F0] dark:border-[#232832] text-xs font-semibold text-[#1D4ED8] dark:text-[#3B82F6]">
                   <span className="inline-flex items-center gap-1.5">
                     <AtSign className="w-3.5 h-3.5" />
@@ -1256,7 +1275,11 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
             )}
 
             {file.locked && (
-              <div className="absolute inset-x-4 top-[10.5rem] z-30 flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-[#F59E0B]/40 bg-[#FEF3C7] dark:bg-[#342510] text-xs text-[#92400E] dark:text-[#FCD34D]">
+              <div
+                className={`absolute inset-x-4 z-30 flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-[#F59E0B]/40 bg-[#FEF3C7] dark:bg-[#342510] text-xs text-[#92400E] dark:text-[#FCD34D] ${
+                  openTabs.length > 1 ? 'safe-top-editor-overlay-tabs' : 'safe-top-editor-overlay'
+                }`}
+              >
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <Lock className="w-3.5 h-3.5 shrink-0" />
                   This Notion page is locked against accidental edits.
@@ -1340,7 +1363,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
               style={{ paddingLeft: 'var(--layout-pad)', paddingRight: 'var(--layout-pad)' }}
               className={`flex-1 w-full safe-pb-content resize-none bg-white dark:bg-[#0B0D10] text-[#0F172A] dark:text-[#E2E8F0] font-mono text-sm leading-7 focus:outline-none ${
                 file.locked ? 'opacity-80 cursor-not-allowed' : ''
-              } ${openTabs.length > 1 ? 'safe-pt-editor-compact-tabs lg:pt-[calc(13.5rem+var(--sat))]' : 'safe-pt-editor-compact'}`}
+              } ${openTabs.length > 1 ? 'safe-pt-editor-compact-tabs' : 'safe-pt-editor-compact'}`}
             />
           </div>
         )}
@@ -1395,8 +1418,8 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
                   ? 'safe-pt-editor-tabs'
                   : 'safe-pt-editor'
                 : openTabs.length > 1
-                  ? 'safe-pt-editor-compact lg:pt-[calc(13rem+var(--sat))]'
-                  : 'pt-[calc(10.5rem+var(--sat))]'
+                  ? 'safe-pt-editor-compact-tabs'
+                  : 'safe-pt-editor-compact'
             }`}
           >
             {readProgress > 0 && (

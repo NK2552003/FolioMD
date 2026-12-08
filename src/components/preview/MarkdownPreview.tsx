@@ -77,6 +77,8 @@ interface MarkdownPreviewProps {
   onUpdateDatabaseCell?: (dbId: string, rowId: string, colId: string, value: string) => void;
   onAddDatabaseRowSimple?: (dbId: string, title: string) => void;
   onOpenDatabases?: () => void;
+  /** Compact embedded rendering (e.g. Export/PDF preview card) without mobile dock bottom padding */
+  embedded?: boolean;
 }
 
 const EMOJI_MAP: Record<string, string> = {
@@ -217,6 +219,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
   onUpdateDatabaseCell,
   onAddDatabaseRowSimple,
   onOpenDatabases,
+  embedded = false,
 }) => {
   const [lightboxImg, setLightboxImg] = useState<{ src: string; alt: string; meta?: string } | null>(null);
 
@@ -573,7 +576,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
   // Auto-detected non-markdown viewers (placed after hooks to strictly obey Rules of Hooks)
   if (file.detectedType === 'csv') {
     return (
-      <div style={{ padding: 'var(--layout-pad)' }} className="max-w-4xl mx-auto safe-pb-content">
+      <div style={{ paddingInline: 'var(--layout-pad)' }} className="max-w-4xl mx-auto pt-2 safe-pb-content">
         <div className="mb-4 pb-3 border-b border-[#E2E8F0] dark:border-[#232832]">
           <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">{file.name}</h1>
           <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
@@ -587,7 +590,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
 
   if (file.detectedType === 'code' || file.detectedType === 'json') {
     return (
-      <div style={{ padding: 'var(--layout-pad)' }} className="max-w-4xl mx-auto safe-pb-content">
+      <div style={{ paddingInline: 'var(--layout-pad)' }} className="max-w-4xl mx-auto pt-2 safe-pb-content">
         <div className="mb-4 pb-3 border-b border-[#E2E8F0] dark:border-[#232832]">
           <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">{file.name}</h1>
           <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
@@ -605,7 +608,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
 
   if (file.detectedType === 'latex') {
     return (
-      <div style={{ padding: 'var(--layout-pad)' }} className="max-w-4xl mx-auto safe-pb-content">
+      <div style={{ paddingInline: 'var(--layout-pad)' }} className="max-w-4xl mx-auto pt-2 safe-pb-content">
         <div className="mb-4 pb-3 border-b border-[#E2E8F0] dark:border-[#232832]">
           <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">{file.name}</h1>
           <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">Auto-detected LaTeX document</p>
@@ -653,7 +656,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         tokens.push(
           <code
             key={k}
-            className="px-1.5 py-0.5 rounded-md bg-[#F1F5F9] dark:bg-[#1A1F27] border border-[#E2E8F0] dark:border-[#232832] text-[0.875em] font-mono text-[#0F172A] dark:text-[#E2E8F0]"
+            className="px-1.5 py-0.5 rounded-md bg-[#F1F5F9] dark:bg-[#1A1F27] border border-[#E2E8F0] dark:border-[#232832] text-[0.875em] font-mono text-[#0F172A] dark:text-[#E2E8F0] break-words [box-decoration-break:clone]"
           >
             {full.slice(1, -1)}
           </code>
@@ -669,37 +672,45 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         const exists = !!findVaultFile(target);
 
         tokens.push(
-          <button
+          <a
             key={k}
-            type="button"
-            onClick={() => onWikilinkClick(target, heading)}
+            href="#"
+            role="button"
+            onClick={(e) => {
+              e.preventDefault();
+              onWikilinkClick(target, heading);
+            }}
             title={
               exists
                 ? `Open ${target}${heading ? ` #${heading}` : ''}`
                 : `Create & open ${target}.md`
             }
-            className={`inline-flex items-baseline gap-0.5 underline underline-offset-4 font-medium cursor-pointer transition-colors ${
+            className={`inline text-left underline underline-offset-4 break-words font-medium cursor-pointer transition-colors ${
               exists
                 ? 'text-[#1D4ED8] dark:text-[#3B82F6] decoration-[#1D4ED8]/35 dark:decoration-[#3B82F6]/45 hover:decoration-[#1D4ED8]'
                 : 'text-[#64748B] decoration-dashed hover:text-[#1D4ED8]'
             }`}
           >
-            {isEmbed && <FileText className="w-3 h-3 self-center mr-0.5 shrink-0" />}
-            <span>{label}</span>
-          </button>
+            {isEmbed && <FileText className="inline-block w-3 h-3 align-[-0.12em] mr-1" />}
+            {label}
+          </a>
         );
       } else if (match[2]) {
         const citeKey = match[2];
         tokens.push(
-          <button
+          <a
             key={k}
-            type="button"
-            onClick={() => onCitationClick?.(citeKey)}
-            className="font-mono text-xs text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer"
+            href="#"
+            role="button"
+            onClick={(e) => {
+              e.preventDefault();
+              onCitationClick?.(citeKey);
+            }}
+            className="inline text-left font-mono text-xs text-[#1D4ED8] dark:text-[#3B82F6] hover:underline cursor-pointer"
             title={`View citation ${citeKey}`}
           >
             [{citeKey}]
-          </button>
+          </a>
         );
       } else if (match[3]) {
         const fnId = match[3];
@@ -722,7 +733,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
           tokens.push(
             <span
               key={k}
-              className="my-3 inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-dashed border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] text-xs text-[#64748B]"
+              className="my-2.5 flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-dashed border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] text-xs text-[#64748B]"
             >
               <ImageOff className="w-3.5 h-3.5 shrink-0" />
               <span>Attachment unavailable ({altText || rawSrc.replace('foliomd-media://', '')})</span>
@@ -772,15 +783,19 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
             cleanName = rawName;
           }
           tokens.push(
-            <button
+            <a
               key={k}
-              type="button"
-              onClick={() => onWikilinkClick(cleanName, mdHash)}
-              className="text-[#1D4ED8] dark:text-[#3B82F6] underline underline-offset-4 hover:opacity-80 font-medium cursor-pointer"
+              href="#"
+              role="button"
+              onClick={(e) => {
+                e.preventDefault();
+                onWikilinkClick(cleanName, mdHash);
+              }}
+              className="inline text-left text-[#1D4ED8] dark:text-[#3B82F6] underline underline-offset-4 hover:opacity-80 font-medium cursor-pointer break-words"
               title={`Open vault file ${cleanName}`}
             >
               {label}
-            </button>
+            </a>
           );
         } else {
           const safeHref = sanitizeExternalUrl(href);
@@ -799,7 +814,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
                     void openSafeExternalUrl(safeHref);
                   }
                 }}
-                className="text-[#1D4ED8] dark:text-[#3B82F6] underline underline-offset-4 hover:opacity-80"
+                className="inline text-left text-[#1D4ED8] dark:text-[#3B82F6] underline underline-offset-4 hover:opacity-80 break-words"
               >
                 {label}
               </a>
@@ -810,7 +825,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         tokens.push(
           <kbd
             key={k}
-            className="px-1.5 py-0.5 text-xs font-mono rounded-md border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] text-[#0F172A] dark:text-[#F1F5F9]"
+            className="inline px-1.5 py-0.5 text-xs font-mono rounded-md border border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] text-[#0F172A] dark:text-[#F1F5F9] [box-decoration-break:clone]"
           >
             {match[8]}
           </kbd>
@@ -843,7 +858,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         tokens.push(
           <mark
             key={k}
-            className="px-1 rounded-md bg-[#FEF08A]/70 dark:bg-[#854D0E]/50 text-[#0F172A] dark:text-[#FEF9C3]"
+            className="px-1 rounded-md bg-[#FEF08A]/70 dark:bg-[#854D0E]/50 text-[#0F172A] dark:text-[#FEF9C3] [box-decoration-break:clone]"
           >
             {match[13]}
           </mark>
@@ -872,33 +887,43 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
       } else if (match[22]) {
         const pageMention = match[22].trim();
         tokens.push(
-          <button
+          <a
             key={k}
-            type="button"
-            onClick={() => onWikilinkClick(pageMention)}
-            className="inline-flex items-center gap-1 mx-0.5 px-2 py-0.5 rounded-lg bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 text-[#1D4ED8] dark:text-[#60A5FA] text-xs font-medium hover:underline cursor-pointer"
+            href="#"
+            role="button"
+            onClick={(e) => {
+              e.preventDefault();
+              onWikilinkClick(pageMention);
+            }}
+            className="inline text-left px-1.5 py-0.5 rounded-md bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15 text-[#1D4ED8] dark:text-[#60A5FA] text-xs font-medium hover:underline cursor-pointer break-words [box-decoration-break:clone]"
           >
-            <FileText className="w-3 h-3 shrink-0" />
-            <span>@{pageMention}</span>
-          </button>
+            <FileText className="inline-block w-3 h-3 align-[-0.12em] mr-1" />
+            @{pageMention}
+          </a>
         );
       } else if (match[23]) {
-        const iso =
+        const now = new Date();
+        const targetDate =
           match[23] === 'tomorrow'
-            ? new Date(Date.now() + 86400000).toISOString().slice(0, 10)
-            : new Date().toISOString().slice(0, 10);
+            ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+            : now;
+        const iso = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, '0')}-${String(targetDate.getDate()).padStart(2, '0')}`;
         tokens.push(<InlineDateMentionChip key={k} date={iso} />);
       } else if (match[24]) {
         const tag = match[24];
         tokens.push(
-          <button
+          <a
             key={k}
-            type="button"
-            onClick={() => onTagClick(tag)}
-            className="text-[#1D4ED8] dark:text-[#3B82F6] hover:underline font-medium cursor-pointer"
+            href="#"
+            role="button"
+            onClick={(e) => {
+              e.preventDefault();
+              onTagClick(tag);
+            }}
+            className="inline text-left text-[#1D4ED8] dark:text-[#3B82F6] hover:underline font-medium cursor-pointer"
           >
             #{tag}
-          </button>
+          </a>
         );
       } else {
         tokens.push(full);
@@ -949,9 +974,10 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
       style={{
         fontSize: `${readerPrefs.fontSize}px`,
         paddingInline: 'var(--layout-pad)',
-        paddingTop: 'var(--layout-pad)',
       }}
-      className={`${widthClass} mx-auto safe-pb-content leading-[1.72] text-[#0F172A] dark:text-[#E2E8F0] ${
+      className={`${widthClass} mx-auto ${
+        embedded ? 'py-3' : 'pt-1.5 safe-pb-content'
+      } leading-[1.72] text-[#0F172A] dark:text-[#E2E8F0] ${
         readerPrefs.serifMode ? 'font-serif-reading' : ''
       }`}
     >
@@ -973,7 +999,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
         />
       )}
       {readerPrefs.showFrontmatter && hasFm && (
-        <div className="mb-6 pb-4 border-b border-[#E2E8F0] dark:border-[#232832] flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#475569] dark:text-[#94A3B8]">
+        <div className="mb-3 pb-2.5 border-b border-[#E2E8F0] dark:border-[#232832] flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#475569] dark:text-[#94A3B8]">
           {fm.course && <span className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">{fm.course}</span>}
           {fm.course && <span aria-hidden="true">·</span>}
           {fm.status && (
@@ -993,26 +1019,21 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
           <span className="tabular-nums">{analytics.wordCount} words</span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">{analytics.readingTimeMin} min read</span>
-          {analytics.tags.length > 0 && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex flex-wrap gap-2">
-                {analytics.tags.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => onTagClick(t)}
-                    className="text-[#1D4ED8] dark:text-[#3B82F6] hover:underline"
-                  >
-                    #{t}
-                  </button>
-                ))}
-              </span>
-            </>
-          )}
+          {analytics.tags.length > 0 &&
+            analytics.tags.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => onTagClick(t)}
+                className="text-[#1D4ED8] dark:text-[#3B82F6] hover:underline"
+              >
+                #{t}
+              </button>
+            ))}
         </div>
       )}
 
+      <div className="[&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
       {blocks.map((block, bIdx) => {
         switch (block.type) {
           case 'synced':
@@ -1230,13 +1251,24 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
                     <ExternalLink className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div className="p-3.5 text-sm text-[#475569] dark:text-[#CBD5E1] whitespace-pre-wrap leading-relaxed">
+                <div className="p-3.5 text-sm text-[#475569] dark:text-[#CBD5E1] leading-relaxed space-y-1.5">
                   {excerpt ? (
-                    excerpt.split('\n').map((line, li) => (
-                      <div key={li} className={line.startsWith('#') ? 'font-semibold text-[#0F172A] dark:text-[#F1F5F9] mb-1' : ''}>
-                        {renderInline(line.replace(/^#{1,6}\s+/, ''), `emb-${bIdx}-${li}`)}
-                      </div>
-                    ))
+                    excerpt
+                      .split('\n')
+                      .map((line) => line.trim())
+                      .filter(Boolean)
+                      .map((line, li) => (
+                        <div
+                          key={li}
+                          className={
+                            line.startsWith('#')
+                              ? 'font-semibold text-[#0F172A] dark:text-[#F1F5F9]'
+                              : ''
+                          }
+                        >
+                          {renderInline(line.replace(/^#{1,6}\s+/, ''), `emb-${bIdx}-${li}`)}
+                        </div>
+                      ))
                   ) : (
                     <span className="italic text-xs">
                       Embedded note "{block.target}" not found yet. Click the open icon to create it.
@@ -1250,18 +1282,18 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
           case 'heading': {
             const Tag = (`h${Math.min(6, block.level)}` as unknown) as React.ElementType;
             const sizeMap: Record<number, string> = {
-              1: 'text-2xl sm:text-3xl font-bold tracking-tight mt-2 mb-4 pb-2 border-b border-[#E2E8F0] dark:border-[#232832]',
-              2: 'text-xl sm:text-2xl font-bold tracking-tight mt-8 mb-3',
-              3: 'text-lg font-semibold mt-6 mb-2',
-              4: 'text-base font-semibold mt-5 mb-2',
-              5: 'text-sm font-semibold mt-4 mb-1.5',
-              6: 'text-xs font-semibold mt-4 mb-1.5 text-[#475569] dark:text-[#94A3B8]',
+              1: 'text-2xl sm:text-3xl font-bold tracking-tight mt-1 mb-3 pb-2 border-b border-[#E2E8F0] dark:border-[#232832]',
+              2: 'text-xl sm:text-2xl font-bold tracking-tight mt-6 mb-2.5',
+              3: 'text-lg font-semibold mt-5 mb-2',
+              4: 'text-base font-semibold mt-4 mb-1.5',
+              5: 'text-sm font-semibold mt-3.5 mb-1.5',
+              6: 'text-xs font-semibold mt-3.5 mb-1.5 text-[#475569] dark:text-[#94A3B8]',
             };
             return (
               <Tag
                 key={bIdx}
                 id={block.id}
-                className={`font-display text-[#0F172A] dark:text-[#F8FAFC] scroll-mt-36 ${sizeMap[block.level]}`}
+                className={`font-display text-[#0F172A] dark:text-[#F8FAFC] safe-scroll-mt ${sizeMap[block.level]}`}
               >
                 {renderInline(block.text, `h-${bIdx}`)}
               </Tag>
@@ -1343,10 +1375,12 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
                 <div className={`text-xs font-semibold mb-1.5 ${calloutLabelStyle(block.kind)}`}>
                   {block.kind} · {block.title}
                 </div>
-                <div className="text-sm leading-relaxed text-[#0F172A] dark:text-[#E2E8F0] space-y-1">
-                  {block.lines.map((l, li) => (
-                    <p key={li}>{renderInline(l, `co-${bIdx}-${li}`)}</p>
-                  ))}
+                <div className="text-sm leading-relaxed text-[#0F172A] dark:text-[#E2E8F0] space-y-1.5">
+                  {block.lines
+                    .filter((l) => l.trim().length > 0)
+                    .map((l, li) => (
+                      <p key={li}>{renderInline(l, `co-${bIdx}-${li}`)}</p>
+                    ))}
                 </div>
               </div>
             );
@@ -1355,11 +1389,13 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
             return (
               <blockquote
                 key={bIdx}
-                className="my-5 px-4 py-3.5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] text-[#475569] dark:text-[#CBD5E1] italic"
+                className="my-5 px-4 py-3.5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] text-[#475569] dark:text-[#CBD5E1] italic space-y-1.5"
               >
-                {block.lines.map((l, li) => (
-                  <p key={li}>{renderInline(l, `bq-${bIdx}-${li}`)}</p>
-                ))}
+                {block.lines
+                  .filter((l) => l.trim().length > 0)
+                  .map((l, li) => (
+                    <p key={li}>{renderInline(l, `bq-${bIdx}-${li}`)}</p>
+                  ))}
               </blockquote>
             );
 
@@ -1473,6 +1509,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
           }
         }
       })}
+      </div>
 
       {footnoteEntries.length > 0 && (
         <section className="mt-10 pt-5 border-t border-[#E2E8F0] dark:border-[#232832] text-xs text-[#475569] dark:text-[#94A3B8] space-y-2">

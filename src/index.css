@@ -144,7 +144,20 @@ html.pad-relaxed {
   top: calc(7.5rem + var(--sat));
 }
 .safe-top-graph-card {
-  top: calc(8.25rem + var(--sat));
+  top: calc(14.25rem + var(--sat));
+}
+@media (min-width: 768px) {
+  .safe-top-graph-card {
+    top: calc(8.5rem + var(--sat));
+  }
+}
+.safe-scroll-mt {
+  scroll-margin-top: calc(7.75rem + var(--sat));
+}
+@media (min-width: 640px) {
+  .safe-scroll-mt {
+    scroll-margin-top: calc(9rem + var(--sat));
+  }
 }
 .safe-pt-sub {
   padding-top: calc(3.35rem + var(--sat));
@@ -155,29 +168,75 @@ html.pad-relaxed {
   }
 }
 .safe-pt-content {
-  padding-top: calc(7.75rem + var(--sat));
+  padding-top: calc(7rem + var(--sat));
 }
 @media (min-width: 640px) {
   .safe-pt-content {
-    padding-top: calc(8.25rem + var(--sat));
+    padding-top: calc(8.1rem + var(--sat));
   }
 }
 .safe-pt-editor {
-  padding-top: calc(8rem + var(--sat));
+  padding-top: calc(7rem + var(--sat));
+}
+@media (min-width: 640px) {
+  .safe-pt-editor {
+    padding-top: calc(8.25rem + var(--sat));
+  }
 }
 .safe-pt-editor-tabs {
-  padding-top: calc(8.25rem + var(--sat));
+  padding-top: calc(7rem + var(--sat));
+}
+@media (min-width: 640px) {
+  .safe-pt-editor-tabs {
+    padding-top: calc(8.25rem + var(--sat));
+  }
 }
 @media (min-width: 1024px) {
   .safe-pt-editor-tabs {
-    padding-top: calc(10.25rem + var(--sat));
+    padding-top: calc(11.1rem + var(--sat));
   }
 }
 .safe-pt-editor-compact {
-  padding-top: calc(11rem + var(--sat));
+  padding-top: calc(10rem + var(--sat));
+}
+@media (min-width: 640px) {
+  .safe-pt-editor-compact {
+    padding-top: calc(11.6rem + var(--sat));
+  }
 }
 .safe-pt-editor-compact-tabs {
-  padding-top: calc(11.5rem + var(--sat));
+  padding-top: calc(10rem + var(--sat));
+}
+@media (min-width: 640px) {
+  .safe-pt-editor-compact-tabs {
+    padding-top: calc(11.6rem + var(--sat));
+  }
+}
+@media (min-width: 1024px) {
+  .safe-pt-editor-compact-tabs {
+    padding-top: calc(14.35rem + var(--sat));
+  }
+}
+.safe-top-editor-overlay {
+  top: calc(9.85rem + var(--sat));
+}
+@media (min-width: 640px) {
+  .safe-top-editor-overlay {
+    top: calc(11.45rem + var(--sat));
+  }
+}
+.safe-top-editor-overlay-tabs {
+  top: calc(9.85rem + var(--sat));
+}
+@media (min-width: 640px) {
+  .safe-top-editor-overlay-tabs {
+    top: calc(11.45rem + var(--sat));
+  }
+}
+@media (min-width: 1024px) {
+  .safe-top-editor-overlay-tabs {
+    top: calc(14.2rem + var(--sat));
+  }
 }
 .safe-pb-content {
   padding-bottom: calc(8rem + var(--sab));
@@ -370,12 +429,12 @@ html.pad-relaxed {
   color: #86EFAC;
 }
 
-/* KaTeX dark mode & overflow discipline */
+/* KaTeX dark mode & overflow discipline (avoid double vertical gaps inside math containers) */
 .katex-display {
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 0.5rem 0;
-  margin: 1rem 0;
+  padding: 0.125rem 0;
+  margin: 0;
 }
 .dark .katex {
   color: #F1F5F9;

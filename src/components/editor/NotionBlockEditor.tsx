@@ -638,9 +638,8 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
     <div
       style={{
         paddingInline: 'var(--layout-pad)',
-        paddingTop: 'var(--layout-pad)',
       }}
-      className={`${widthClass} mx-auto pb-36 lg:pb-20`}
+      className={`${widthClass} mx-auto pt-1.5 safe-pb-content`}
     >
       <NotionPageHeader
         file={file}
@@ -985,8 +984,8 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                 )}
 
                 {block.type === 'synced' && (
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
                       <select
                         value={block.meta || ''}
                         onChange={(e) => {
@@ -1010,17 +1009,19 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                         <option value="__new__">+ Create New Synced Block...</option>
                       </select>
                     </div>
-                    <SyncedBlockWidget
-                      syncId={block.meta || 'sync-study-checklist'}
-                      syncedBlock={syncedBlocks[block.meta || 'sync-study-checklist']}
-                      onUpdateSyncedBlock={onUpdateSyncedBlock}
-                    />
+                    <div className="[&>*]:my-0">
+                      <SyncedBlockWidget
+                        syncId={block.meta || 'sync-study-checklist'}
+                        syncedBlock={syncedBlocks[block.meta || 'sync-study-checklist']}
+                        onUpdateSyncedBlock={onUpdateSyncedBlock}
+                      />
+                    </div>
                   </div>
                 )}
 
                 {block.type === 'database' && (
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
                       <Database className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#60A5FA]" />
                       <select
                         value={block.meta || databases[0]?.id || ''}
@@ -1034,13 +1035,15 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                         ))}
                       </select>
                     </div>
-                    <InlineDatabaseWidget
-                      databaseId={block.meta || databases[0]?.id || ''}
-                      databases={databases}
-                      onUpdateCell={onUpdateDatabaseCell}
-                      onAddRow={onAddDatabaseRowSimple}
-                      onOpenDatabases={onOpenDatabases}
-                    />
+                    <div className="[&>*]:my-0">
+                      <InlineDatabaseWidget
+                        databaseId={block.meta || databases[0]?.id || ''}
+                        databases={databases}
+                        onUpdateCell={onUpdateDatabaseCell}
+                        onAddRow={onAddDatabaseRowSimple}
+                        onOpenDatabases={onOpenDatabases}
+                      />
+                    </div>
                   </div>
                 )}
 
@@ -1067,11 +1070,13 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                       />
                     </div>
                     {block.text && (
-                      <RichMediaEmbedWidget
-                        kind={block.meta || 'youtube'}
-                        src={block.text}
-                        mediaAssets={mediaAssets}
-                      />
+                      <div className="[&>*]:my-0">
+                        <RichMediaEmbedWidget
+                          kind={block.meta || 'youtube'}
+                          src={block.text}
+                          mediaAssets={mediaAssets}
+                        />
+                      </div>
                     )}
                   </div>
                 )}
