@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v1.1.0] - 2026-12-08
+
 ### Added
 
 - **Android Native Bridge (`FolioMDNativePlugin` + `MainActivity`)**: Native Android runtime permissions (`POST_NOTIFICATIONS`, `ACTIVITY_RECOGNITION`, storage), system App Settings shortcut, Android notification channel, `MediaStore` file export to `Downloads/FolioMD/`, native Android `PrintManager` Vector PDF export, external browser URL handling, hardware Back button stack with double-tap-to-exit, and native Android `ACTION_VIEW` (Open `.md`/`.txt` with FolioMD) & `ACTION_SEND` (Share to FolioMD) intent handlers.
@@ -14,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Automated Changelog & Zero-Hardcoding Release Pipeline**: Added `scripts/release-changelog.mjs` to auto-detect Conventional Commits & `CHANGELOG.md` entries, compute SemVer tags dynamically, update `CHANGELOG.md` & `package.json`, attach versioned APKs + `SHA256SUMS.txt`, and publish GitHub Releases automatically.
 - **Community & Governance Files**: Added `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `.github/release.yml`, PR template, and structured GitHub Issue Forms (`bug_report`, `feature_request`, `documentation`).
 - **Crash Recovery**: Added a top-level React `AppErrorBoundary` and an empty-vault fallback view in the editor.
+- add release changelog script for automated versioning and changelog updates ([e4afc0d](https://github.com/NK2552003/FolioMD/commit/e4afc0d92306c7dd669b25c99b8d331e14c80fee))
 
 ### Fixed
 
@@ -31,3 +34,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Switched Mermaid rendering from `securityLevel: 'loose'` to `securityLevel: 'strict'` with `suppressErrorRendering: true`.
 - Added strict URL protocol sanitization (`http:`, `https:`, `mailto:`, `tel:`) across Markdown links, bookmarks, database URL cells, and rich media embeds, and escaped raw KaTeX fallback output with `trust: false`.
 - Removed `allow-same-origin` from untrusted embedded iframes and set `allowMixedContent: false` in `capacitor.config.ts`.
+
+[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.1.0...HEAD
+[v1.1.0]: https://github.com/NK2552003/FolioMD/compare/v1.0.0...v1.1.0
