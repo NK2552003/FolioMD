@@ -1525,13 +1525,24 @@ if (fs.existsSync(appGradlePath)) {
     .replace(/versionCode\s+\d+/, `versionCode ${versionCode}`)
     .replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
 
-  // Ensure proper non-debuggable Release signing config (driven by CI/env secrets) so APKs never ship debuggable=true
-  if (!gradle.includes('ANDROID_KEYSTORE_PATH')) {
+  // Step 1: Patch buildTypes { release { ... } } BEFORE inserting signingConfigs so we never match signingConfigs.release
+  if (!gradle.includes('debuggable false')) {
+    gradle = gradle.replace(
+      /(buildTypes\s*\{[\s\S]*?\brelease\s*\{)/,
+      `$1
+            debuggable false
+            if (System.getenv("ANDROID_KEYSTORE_PATH") && file(System.getenv("ANDROID_KEYSTORE_PATH")).exists()) {
+                signingConfig signingConfigs.release
+            }`
+    );
+  }
+
+  // Step 2: Insert signingConfigs { release { ... } } right before buildTypes { (zero `def` vars for Groovy 4 / Gradle 9.8+ safety)
+  if (!gradle.includes('signingConfigs {')) {
     const signingBlock = `    signingConfigs {
         release {
-            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (ksPath && file(ksPath).exists()) {
-                storeFile file(ksPath)
+            if (System.getenv("ANDROID_KEYSTORE_PATH") && file(System.getenv("ANDROID_KEYSTORE_PATH")).exists()) {
+                storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
                 storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
                 keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: ""
                 keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: ""
@@ -1540,17 +1551,6 @@ if (fs.existsSync(appGradlePath)) {
     }
     buildTypes {`;
     gradle = gradle.replace(/buildTypes\s*\{/, signingBlock);
-  }
-  if (!gradle.includes('debuggable false')) {
-    gradle = gradle.replace(
-      /release\s*\{/,
-      `release {
-            debuggable false
-            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (ksPath && file(ksPath).exists()) {
-                signingConfig signingConfigs.release
-            }`
-    );
   }
 
   fs.writeFileSync(appGradlePath, gradle);

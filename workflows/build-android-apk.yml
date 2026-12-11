@@ -65,6 +65,7 @@ jobs:
           APP_VERSION_CODE: ${{ github.run_number }}
         run: |
           npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          rm -rf android
           npx cap add android
           node scripts/configure-android.mjs
           npx cap sync android
@@ -112,7 +113,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease --stacktrace
 
       - name: Clean up temporary signing keystore
         if: always()

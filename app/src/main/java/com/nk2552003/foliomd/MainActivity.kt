@@ -394,7 +394,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 webView.evaluateJavascript(
-                    "window.dispatchEvent(new CustomEvent('foliomd-native-back'));",
+                    "window.dispatchEvent(new CustomEvent('foliomd:back'));",
                     null
                 )
             }
@@ -457,7 +457,7 @@ class MainActivity : AppCompatActivity() {
             val quoted = JSONObject.quote(payload.toString())
             webView.post {
                 webView.evaluateJavascript(
-                    "window.dispatchEvent(new CustomEvent('foliomd-native-intent', { detail: JSON.parse($quoted) }));",
+                    "window.dispatchEvent(new CustomEvent('foliomd:intent', { detail: JSON.parse($quoted) }));",
                     null
                 )
             }
