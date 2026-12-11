@@ -1543,8 +1543,8 @@ if (fs.existsSync(appGradlePath)) {
   }
   if (!gradle.includes('debuggable false')) {
     gradle = gradle.replace(
-      /release\s*\{/,
-      `release {
+      /(buildTypes\s*\{[\s\S]*?\brelease\s*\{)/,
+      `$1
             debuggable false
             def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
             if (ksPath && file(ksPath).exists()) {
