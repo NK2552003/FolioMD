@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v1.4.0] - 2026-12-11
+
+### Added
+
+- **ui**: add boot splash screen and improve mobile components ([0f263da](https://github.com/NK2552003/FolioMD/commit/0f263da94f9715a8db7d75e1651a5194404b26bd))
+
 ## [v1.3.0] - 2026-12-11
 
 ### Added
@@ -104,7 +110,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added strict URL protocol sanitization (`http:`, `https:`, `mailto:`, `tel:`) across Markdown links, bookmarks, database URL cells, and rich media embeds, and escaped raw KaTeX fallback output with `trust: false`.
 - Removed `allow-same-origin` from untrusted embedded iframes and set `allowMixedContent: false` in `capacitor.config.ts`.
 
-[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.4.0...HEAD
+[v1.4.0]: https://github.com/NK2552003/FolioMD/compare/v1.3.0...v1.4.0
 [v1.3.0]: https://github.com/NK2552003/FolioMD/compare/v1.2.1...v1.3.0
 [v1.2.1]: https://github.com/NK2552003/FolioMD/compare/v1.2.0...v1.2.1
 [v1.2.0]: https://github.com/NK2552003/FolioMD/compare/v1.1.1e1...v1.2.0
