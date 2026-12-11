@@ -1,6 +1,8 @@
 import React from 'react';
 import { Clock, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { MotionSpec } from '../../utils/motionSpec';
+import { RollingNumber } from '../ui/MotionPrimitives';
 
 interface FloatingPomodoroProps {
   visible: boolean;
@@ -30,10 +32,10 @@ export const FloatingPomodoro: React.FC<FloatingPomodoroProps> = ({
     <AnimatePresence>
       {visible && (
         <motion.div
-          initial={{ opacity: 0, y: 16, scale: 0.94 }}
+          initial={{ opacity: 0, y: 16, scale: 0.88 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 12, scale: 0.94 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+          transition={MotionSpec.Springs.playful}
           className="fixed left-3 lg:left-auto lg:right-5 safe-bottom-float z-40 flex items-center gap-1.5 p-1.5 pl-3 rounded-full floating-capsule"
         >
           <button
@@ -45,20 +47,23 @@ export const FloatingPomodoro: React.FC<FloatingPomodoroProps> = ({
             <Clock className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6]" />
             <div>
               <div className="text-[10px] leading-none text-[#64748B] capitalize">{mode}</div>
-              <div className="text-sm font-mono font-bold tabular-nums text-[#0F172A] dark:text-[#F1F5F9]">
-                {mm}:{ss}
-              </div>
+              <RollingNumber
+                value={`${mm}:${ss}`}
+                className="text-sm font-mono font-bold text-[#0F172A] dark:text-[#F1F5F9]"
+              />
             </div>
           </button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.96 }}
+            transition={MotionSpec.Springs.snappy}
             onClick={onToggle}
-            className="w-8 h-8 rounded-full bg-[#1D4ED8] dark:bg-[#3B82F6] text-white inline-flex items-center justify-center hover:bg-[#1E40AF] active:scale-90 transition-transform"
+            className="w-8 h-8 rounded-full bg-[#1D4ED8] dark:bg-[#3B82F6] text-white inline-flex items-center justify-center hover:bg-[#1E40AF]"
             aria-label={running ? 'Pause timer' : 'Start timer'}
           >
             {running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-          </button>
+          </motion.button>
 
           <button
             type="button"

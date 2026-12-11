@@ -39,6 +39,7 @@ import { compressImageToMediaAsset } from '../utils/imageCompress';
 import { getAppVersion, sanitizeZipEntryPath, saveBlobFile, syncSystemAppearance } from '../utils/nativeBridge';
 
 const STORAGE_KEY = 'foliomd_vault_v2';
+const CURRENT_ONBOARDING_VERSION = 2;
 
 function todayIso(): string {
   const d = new Date();
@@ -96,6 +97,7 @@ interface PersistedState {
   citations: CitationItem[];
   courses: CourseGrade[];
   onboardingComplete: boolean;
+  onboardingVersion?: number;
   settings: AppSettings;
   readerPrefs: ReaderPrefs;
 }
@@ -133,6 +135,7 @@ function loadInitialState(): PersistedState {
     citations: INITIAL_CITATIONS,
     courses: INITIAL_COURSES,
     onboardingComplete: false,
+    onboardingVersion: CURRENT_ONBOARDING_VERSION,
     settings: DEFAULT_SETTINGS,
     readerPrefs: {
       fontSize: 16,
@@ -199,6 +202,10 @@ function loadInitialState(): PersistedState {
         Array.isArray(parsed.pedometerDays) && parsed.pedometerDays.length > 0
           ? parsed.pedometerDays
           : defaults.pedometerDays,
+      onboardingComplete:
+        parsed.onboardingComplete === true &&
+        (parsed.onboardingVersion ?? 1) >= CURRENT_ONBOARDING_VERSION,
+      onboardingVersion: parsed.onboardingVersion ?? 1,
       settings: mergedSettings,
       readerPrefs: { ...defaults.readerPrefs, ...(parsed.readerPrefs || {}) },
     };
@@ -408,7 +415,11 @@ export function useVaultStore() {
   }, []);
 
   const completeOnboarding = useCallback(() => {
-    setState((prev) => ({ ...prev, onboardingComplete: true }));
+    setState((prev) => ({
+      ...prev,
+      onboardingComplete: true,
+      onboardingVersion: CURRENT_ONBOARDING_VERSION,
+    }));
   }, []);
 
   const replayOnboarding = useCallback(() => {
@@ -1763,7 +1774,11 @@ export function useVaultStore() {
   const resetStarterVault = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem('foliomd_vault_v1');
-    setState({ ...loadInitialState(), onboardingComplete: true });
+    setState({
+      ...loadInitialState(),
+      onboardingComplete: true,
+      onboardingVersion: CURRENT_ONBOARDING_VERSION,
+    });
     showToast('Restored starter vault');
   }, [showToast]);
 

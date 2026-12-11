@@ -285,12 +285,18 @@ function writeFileEnsureDir(filePath, content) {
 
 function generatePwaIcons() {
   const pubDir = path.join(ROOT, 'public');
+  const required = ['pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'apple-touch-icon.png', 'notification-badge.png'];
+  const allPresent = required.every((f) => fs.existsSync(path.join(pubDir, f)));
+  if (allPresent) {
+    console.log('✓ Preserved curated FolioMD brand icons in public/');
+    return;
+  }
   writeFileEnsureDir(path.join(pubDir, 'pwa-192x192.png'), renderFolioIconPng(192, 'full'));
   writeFileEnsureDir(path.join(pubDir, 'pwa-512x512.png'), renderFolioIconPng(512, 'full'));
   writeFileEnsureDir(path.join(pubDir, 'pwa-maskable-512x512.png'), renderFolioIconPng(512, 'maskable'));
   writeFileEnsureDir(path.join(pubDir, 'apple-touch-icon.png'), renderFolioIconPng(180, 'maskable'));
   writeFileEnsureDir(path.join(pubDir, 'notification-badge.png'), renderFolioIconPng(96, 'monochrome'));
-  console.log('✓ Regenerated crisp PWA, Apple Touch & monochrome notification badge icons in public/');
+  console.log('✓ Generated fallback PWA, Apple Touch & monochrome notification badge icons in public/');
 }
 
 if (REFRESH_PWA) {
@@ -330,28 +336,51 @@ for (const entry of fs.readdirSync(resDir)) {
   }
 }
 
-// 3B. Write crisp Android Vector Drawables (Adaptive Foreground + Android 13+ Monochrome Themed Icon)
-const VECTOR_FOREGROUND = `<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Subtle dark inner studio tile inside adaptive safe zone -->
-    <path
-        android:fillColor="#13161B"
-        android:strokeColor="#232832"
-        android:strokeWidth="1.5"
-        android:pathData="M30,22 H78 A8,8 0 0 1 86,30 V78 A8,8 0 0 1 78,86 H30 A8,8 0 0 1 22,78 V30 A8,8 0 0 1 30,22 Z" />
-    <!-- Geometric FolioMD M emblem -->
-    <path
-        android:fillColor="#F1F5F9"
-        android:pathData="M34,35 H42 L54,51.5 L66,35 H74 V65 H66.5 V46.8 L55.8,61.2 H52.2 L41.5,46.8 V65 H34 Z" />
-    <!-- Signature FolioMD Cobalt Underline Bar -->
-    <path
-        android:fillColor="#3B82F6"
-        android:pathData="M36,70.5 H72 A2,2 0 0 1 74,72.5 V73 A2,2 0 0 1 72,75 H36 A2,2 0 0 1 34,73 V72.5 A2,2 0 0 1 36,70.5 Z" />
-</vector>
+// 3B. Write FolioMD Brand Adaptive Icon Layers, Monochrome Icon, Status-Bar Glyph & Full-Screen Splash Drawables
+const brandResDir = path.join(ROOT, 'app', 'src', 'main', 'res');
+function copyIfExists(srcPath, destPath) {
+  if (fs.existsSync(srcPath)) {
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    fs.copyFileSync(srcPath, destPath);
+    return true;
+  }
+  return false;
+}
+
+const ICON_BACKGROUND_XML = `<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="#0A1226"
+                android:endColor="#15358E"
+                android:startColor="#0B0D10"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.5"
+                android:centerY="0.92"
+                android:endColor="#000B0D10"
+                android:gradientRadius="70%p"
+                android:startColor="#883B82F6"
+                android:type="radial" />
+        </shape>
+    </item>
+</layer-list>
+`;
+
+const ADAPTIVE_FOREGROUND_XML = `<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="108dp"
+        android:height="108dp"
+        android:drawable="@drawable/ic_launcher_foreground_art"
+        android:gravity="center" />
+</layer-list>
 `;
 
 const VECTOR_MONOCHROME = `<?xml version="1.0" encoding="utf-8"?>
@@ -361,11 +390,20 @@ const VECTOR_MONOCHROME = `<?xml version="1.0" encoding="utf-8"?>
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,35 H42 L54,51.5 L66,35 H74 V65 H66.5 V46.8 L55.8,61.2 H52.2 L41.5,46.8 V65 H34 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M34.5,72 C36,56 39,47 43,44 L54,60 L65,44 C69,47 72,56 73.5,72"
+        android:strokeAlpha="0.45"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,70.5 H72 A2,2 0 0 1 74,72.5 V73 A2,2 0 0 1 72,75 H36 A2,2 0 0 1 34,73 V72.5 A2,2 0 0 1 36,70.5 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M31.5,70 C30.8,52 32,41 34.8,37.5 C37.2,34.5 40.8,35.8 44,40.5 L54,55.5 L64,40.5 C67.2,35.8 70.8,34.5 73.2,37.5 C76,41 77.2,52 76.5,70"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.6" />
 </vector>
 `;
 
@@ -373,46 +411,99 @@ const VECTOR_NOTIFICATION_ICON = `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
+    android:tint="#FFFFFF"
     android:viewportWidth="24"
-    android:viewportHeight="24"
-    android:tint="#FFFFFF">
-    <!-- Pure white alpha-only monochrome status bar silhouette (Material 24dp optical safe area) -->
+    android:viewportHeight="24">
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M3.5,3.5 H6.9 L12,10.6 L17.1,3.5 H20.5 V16.4 H17.4 V8.8 L12.7,15.1 H11.3 L6.6,8.8 V16.4 H3.5 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M4.5,18.3 H19.5 A1.1,1.1 0 0 1 20.6,19.4 A1.1,1.1 0 0 1 19.5,20.5 H4.5 A1.1,1.1 0 0 1 3.4,19.4 A1.1,1.1 0 0 1 4.5,18.3 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M4.2,18.2 C3.9,11.6 4.4,7.4 5.6,6.1 C6.6,5 8.1,5.5 9.3,7.3 L12,11.6 L14.7,7.3 C15.9,5.5 17.4,5 18.4,6.1 C19.6,7.4 20.1,11.6 19.8,18.2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.1" />
 </vector>
 `;
 
 const ADAPTIVE_ICON_XML = `<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
+    <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
     <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>
 `;
 
-const SPLASH_DRAWABLE_XML = `<?xml version="1.0" encoding="utf-8"?>
+const SPLASH_BACKGROUND_XML = `<?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/splashBackground" />
-    <item
-        android:width="144dp"
-        android:height="144dp"
-        android:gravity="center"
-        android:drawable="@drawable/ic_launcher_foreground" />
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="#0A1226"
+                android:endColor="#0F2666"
+                android:startColor="#0B0D10"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.5"
+                android:centerY="0.96"
+                android:endColor="#000B0D10"
+                android:gradientRadius="78%p"
+                android:startColor="#993B82F6"
+                android:type="radial" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.5"
+                android:centerY="0.44"
+                android:endColor="#000B0D10"
+                android:gradientRadius="42%p"
+                android:startColor="#441D4ED8"
+                android:type="radial" />
+        </shape>
+    </item>
 </layer-list>
 `;
 
-writeFileEnsureDir(path.join(resDir, 'drawable', 'ic_launcher_foreground.xml'), VECTOR_FOREGROUND);
+// Clean up any stale mdpi layer-list foreground wrappers
+for (const stale of [
+  path.join(resDir, 'drawable', 'ic_launcher_foreground.xml'),
+  path.join(resDir, 'drawable', 'ic_launcher_foreground_art.png'),
+  path.join(resDir, 'drawable', 'ic_splash_logo.png'),
+  path.join(resDir, 'drawable', 'splash_transparent_icon.xml'),
+]) {
+  if (fs.existsSync(stale)) fs.rmSync(stale, { force: true });
+}
+
+const splashLogoDest = path.join(resDir, 'drawable', 'folio_splash_logo.png');
+if (
+  !copyIfExists(path.join(brandResDir, 'drawable', 'folio_splash_logo.png'), splashLogoDest) &&
+  !copyIfExists(path.join(ROOT, 'public', 'splash-logo.png'), splashLogoDest)
+) {
+  writeFileEnsureDir(splashLogoDest, renderFolioIconPng(512, 'full'));
+}
+
+writeFileEnsureDir(path.join(resDir, 'drawable', 'ic_launcher_background.xml'), ICON_BACKGROUND_XML);
 writeFileEnsureDir(path.join(resDir, 'drawable', 'ic_launcher_monochrome.xml'), VECTOR_MONOCHROME);
 writeFileEnsureDir(path.join(resDir, 'drawable', 'ic_stat_foliomd.xml'), VECTOR_NOTIFICATION_ICON);
-writeFileEnsureDir(path.join(resDir, 'drawable', 'splash.xml'), SPLASH_DRAWABLE_XML);
+writeFileEnsureDir(path.join(resDir, 'drawable', 'splash_background.xml'), SPLASH_BACKGROUND_XML);
+writeFileEnsureDir(path.join(resDir, 'drawable', 'splash.xml'), SPLASH_BACKGROUND_XML);
 writeFileEnsureDir(path.join(resDir, 'mipmap-anydpi-v26', 'ic_launcher.xml'), ADAPTIVE_ICON_XML);
 writeFileEnsureDir(path.join(resDir, 'mipmap-anydpi-v26', 'ic_launcher_round.xml'), ADAPTIVE_ICON_XML);
 
-// 3C. Generate crisp raster mipmap PNGs & monochrome status-bar notification PNGs across ALL Android density buckets
+// Copy Android 12+ Splash Screen center logo across xhdpi/xxhdpi buckets
+for (const splashBucket of ['drawable-xhdpi', 'drawable-xxhdpi']) {
+  const dest = path.join(resDir, splashBucket, 'ic_splash_logo.png');
+  if (!copyIfExists(path.join(brandResDir, splashBucket, 'ic_splash_logo.png'), dest)) {
+    writeFileEnsureDir(dest, renderFolioIconPng(splashBucket === 'drawable-xxhdpi' ? 864 : 576, 'foreground'));
+  }
+}
+
+// 3C. Copy curated raster mipmap PNGs, density-exact adaptive foreground PNGs & monochrome status-bar PNGs across ALL Android density buckets
 const MIPMAP_DENSITIES = [
   { bucket: 'mipmap-mdpi', drawableBucket: 'drawable-mdpi', launcher: 48, fg: 108, stat: 24 },
   { bucket: 'mipmap-hdpi', drawableBucket: 'drawable-hdpi', launcher: 72, fg: 162, stat: 36 },
@@ -423,20 +514,44 @@ const MIPMAP_DENSITIES = [
 
 for (const { bucket, drawableBucket, launcher, fg, stat } of MIPMAP_DENSITIES) {
   const dir = path.join(resDir, bucket);
-  writeFileEnsureDir(path.join(dir, 'ic_launcher.png'), renderFolioIconPng(launcher, 'full'));
-  writeFileEnsureDir(path.join(dir, 'ic_launcher_round.png'), renderFolioIconPng(launcher, 'round'));
-  writeFileEnsureDir(path.join(dir, 'ic_launcher_foreground.png'), renderFolioIconPng(fg, 'foreground'));
-  // Pure white alpha-only monochrome status-bar notification PNGs (works cleanly across all OEM status bars)
-  writeFileEnsureDir(path.join(resDir, drawableBucket, 'ic_stat_foliomd.png'), renderFolioIconPng(stat, 'monochrome'));
+  for (const staleWebp of ['ic_launcher.webp', 'ic_launcher_round.webp']) {
+    const p = path.join(dir, staleWebp);
+    if (fs.existsSync(p)) fs.rmSync(p, { force: true });
+  }
+  if (!copyIfExists(path.join(brandResDir, bucket, 'ic_launcher.png'), path.join(dir, 'ic_launcher.png'))) {
+    writeFileEnsureDir(path.join(dir, 'ic_launcher.png'), renderFolioIconPng(launcher, 'full'));
+  }
+  if (!copyIfExists(path.join(brandResDir, bucket, 'ic_launcher_round.png'), path.join(dir, 'ic_launcher_round.png'))) {
+    writeFileEnsureDir(path.join(dir, 'ic_launcher_round.png'), renderFolioIconPng(launcher, 'round'));
+  }
+  if (
+    !copyIfExists(
+      path.join(brandResDir, drawableBucket, 'ic_launcher_foreground.png'),
+      path.join(resDir, drawableBucket, 'ic_launcher_foreground.png')
+    )
+  ) {
+    writeFileEnsureDir(
+      path.join(resDir, drawableBucket, 'ic_launcher_foreground.png'),
+      renderFolioIconPng(fg, 'foreground')
+    );
+  }
+  if (
+    !copyIfExists(
+      path.join(brandResDir, drawableBucket, 'ic_stat_foliomd.png'),
+      path.join(resDir, drawableBucket, 'ic_stat_foliomd.png')
+    )
+  ) {
+    writeFileEnsureDir(path.join(resDir, drawableBucket, 'ic_stat_foliomd.png'), renderFolioIconPng(stat, 'monochrome'));
+  }
 }
-console.log('✓ Generated FolioMD adaptive vector icons, Android 13 monochrome icon, monochrome status-bar notification icons, splash & all mipmap PNGs');
+console.log('✓ Installed FolioMD density-exact adaptive icons, monochrome icon, 24dp status-bar glyphs & unified splash icon');
 
-// 3D. Write colors.xml, ic_launcher_background.xml, and styles.xml (Android 12+ SplashScreen & Edge-to-Edge)
+// 3D. Write colors.xml, ic_launcher_background.xml, and styles.xml (Single Unified Android 12+ Splash Screen)
 writeFileEnsureDir(
   path.join(resDir, 'values', 'ic_launcher_background.xml'),
   `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0F172A</color>
+    <color name="ic_launcher_background">#0B0D10</color>
 </resources>
 `
 );
@@ -472,9 +587,8 @@ writeFileEnsureDir(
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splashBackground</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
-        <item name="android:background">@drawable/splash</item>
     </style>
 </resources>
 `
@@ -1309,13 +1423,24 @@ const MAIN_ACTIVITY_JAVA = `package ${appId};
 
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.OpenableColumns;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;

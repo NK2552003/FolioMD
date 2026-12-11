@@ -1,18 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
   Bell,
-  Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
-  FileCode2,
   Footprints,
   HardDrive,
-  ShieldCheck,
-  Sparkles,
-  X,
+  Moon,
+  Monitor,
+  Sun,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, type PanInfo } from 'motion/react';
 import type { AppSettings, FontPreference, PaddingDensity, ThemePreference } from '../../types/vault';
 import {
   checkAppPermissions,
@@ -23,6 +21,20 @@ import {
   requestPersistentStorage,
   type NativePermState,
 } from '../../utils/nativeBridge';
+import {
+  MotionSpec,
+  MotionTransitions,
+  rubberBand,
+  triggerCircularThemeReveal,
+  useReduceMotion,
+} from '../../utils/motionSpec';
+import { PressScaleButton, StaggeredEntrance, SuccessRadialBurst } from '../ui/MotionPrimitives';
+import {
+  KnowledgeGraphPreviewStage,
+  LiveStudioPreviewStage,
+  PersonalizePreviewCard,
+  StudyToolkitPreviewStrip,
+} from './OnboardingPreviews';
 
 interface OnboardingModalProps {
   open: boolean;
@@ -31,26 +43,35 @@ interface OnboardingModalProps {
   onFinish: () => void;
 }
 
+const TOTAL_STEPS = 4;
+
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   open,
   settings,
   onUpdateSettings,
   onFinish,
 }) => {
+  const reduceMotion = useReduceMotion();
   const [step, setStep] = useState(0);
+  const [direction, setDirection] = useState(1);
+  const [dragOffset, setDragOffset] = useState(0);
+
   const [notifPerm, setNotifPerm] = useState<NativePermState>('prompt');
   const [storagePersisted, setStoragePersisted] = useState<NativePermState>('prompt');
   const [motionPerm, setMotionPerm] = useState<NativePermState>('prompt');
-  const [fileHandlerRegistered, setFileHandlerRegistered] = useState(false);
   const [isNativeAndroidApp, setIsNativeAndroidApp] = useState(false);
   const [permHint, setPermHint] = useState<string | null>(null);
+  const [permBurst, setPermBurst] = useState<{ notif: number; motion: number; storage: number }>({
+    notif: 0,
+    motion: 0,
+    storage: 0,
+  });
 
   const refreshPermissions = async () => {
     const snap = await checkAppPermissions();
     setNotifPerm(snap.notifications);
     setStoragePersisted(snap.storage);
     setMotionPerm(snap.motion);
-    setFileHandlerRegistered(snap.fileHandler === 'registered');
     setIsNativeAndroidApp(snap.isNativeAndroid);
   };
 
@@ -66,15 +87,24 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     };
   }, [open]);
 
+  const goToStep = (next: number) => {
+    const clamped = Math.max(0, Math.min(TOTAL_STEPS - 1, next));
+    if (clamped === step) return;
+    setDirection(clamped > step ? 1 : -1);
+    setStep(clamped);
+  };
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onFinish();
+      else if (e.key === 'ArrowRight' && step < TOTAL_STEPS - 1) goToStep(step + 1);
+      else if (e.key === 'ArrowLeft' && step > 0) goToStep(step - 1);
     };
     window.addEventListener('keydown', onKey);
     const unregBack = registerBackHandler(() => {
       if (step > 0) {
-        setStep((s) => Math.max(0, s - 1));
+        goToStep(step - 1);
       } else {
         onFinish();
       }
@@ -86,11 +116,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     };
   }, [open, step, onFinish]);
 
+  if (!open) return null;
+
   const handleRequestNotifications = async () => {
     setPermHint(null);
     const res = await requestNotificationPermission();
     setNotifPerm(res);
-    if (res === 'denied' && isNativeAndroidApp) {
+    if (res === 'granted') {
+      setPermBurst((b) => ({ ...b, notif: b.notif + 1 }));
+    } else if (res === 'denied' && isNativeAndroidApp) {
       setPermHint('Notifications were denied. Tap "Settings" to enable them in Android App Info.');
     }
   };
@@ -99,8 +133,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setPermHint(null);
     const res = await requestPersistentStorage();
     setStoragePersisted(res);
-    if (res === 'prompt') {
-      setPermHint('Browser manages persistence automatically when installed as an app.');
+    if (res === 'granted') {
+      setPermBurst((b) => ({ ...b, storage: b.storage + 1 }));
+    } else if (res === 'prompt') {
+      setPermHint('Your device manages offline storage automatically.');
     }
   };
 
@@ -108,347 +144,467 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     setPermHint(null);
     const res = await requestMotionPermission();
     setMotionPerm(res);
-    if (res === 'denied' && isNativeAndroidApp) {
+    if (res === 'granted') {
+      setPermBurst((b) => ({ ...b, motion: b.motion + 1 }));
+    } else if (res === 'denied' && isNativeAndroidApp) {
       setPermHint('Physical Activity permission was denied. Tap "Settings" to enable it.');
     }
   };
 
-  const renderPermButton = (
-    status: NativePermState,
-    onAllow: () => void,
-    grantedLabel = 'Granted'
-  ) => {
-    if (status === 'denied' && isNativeAndroidApp) {
-      return (
-        <button
-          type="button"
-          onClick={() => void openNativeAppSettings()}
-          className="min-w-24 h-10 px-3 rounded-xl border border-[#B45309]/60 bg-[#FFFBEB] dark:bg-[#291B07] text-[#B45309] dark:text-[#FBBF24] font-semibold inline-flex items-center justify-center gap-1 shrink-0"
-        >
-          <span>Settings</span>
-          <ExternalLink className="w-3 h-3" />
-        </button>
-      );
-    }
-    return (
-      <button
-        type="button"
-        disabled={status === 'granted' || status === 'unsupported'}
-        onClick={onAllow}
-        className={`min-w-24 h-10 px-3 rounded-xl border font-semibold inline-flex items-center justify-center shrink-0 transition-colors ${
-          status === 'granted'
-            ? 'border-[#15803D]/40 bg-[#15803D]/10 text-[#15803D] dark:text-[#4ADE80]'
-            : 'border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] hover:border-[#1D4ED8]'
-        } disabled:opacity-75`}
-      >
-        {status === 'granted'
-          ? grantedLabel
-          : status === 'denied'
-          ? 'Blocked'
-          : status === 'unsupported'
-          ? 'N/A'
-          : 'Allow'}
-      </button>
+  const handleThemePick = (pref: ThemePreference, e: React.MouseEvent<HTMLButtonElement>) => {
+    const prefersDark =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    const resolved: 'light' | 'dark' =
+      pref === 'dark' || (pref === 'system' && prefersDark) ? 'dark' : 'light';
+    triggerCircularThemeReveal(
+      { x: e.clientX, y: e.clientY },
+      resolved,
+      () => onUpdateSettings({ themePreference: pref }),
+      reduceMotion
     );
   };
 
-  return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center safe-inset-modal"
+  const handleDrag = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    if (reduceMotion) return;
+    const atLeftEdge = step === 0 && info.offset.x > 0;
+    const atRightEdge = step === TOTAL_STEPS - 1 && info.offset.x < 0;
+    setDragOffset(atLeftEdge || atRightEdge ? rubberBand(info.offset.x, 360) : info.offset.x * 0.35);
+  };
+
+  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    setDragOffset(0);
+    if (info.offset.x < -56 || info.velocity.x < -420) {
+      if (step < TOTAL_STEPS - 1) goToStep(step + 1);
+    } else if (info.offset.x > 56 || info.velocity.x > 420) {
+      if (step > 0) goToStep(step - 1);
+    }
+  };
+
+  const renderPermAction = (
+    status: NativePermState,
+    burstTrigger: number,
+    onAllow: () => void,
+    grantedLabel = 'Ready'
+  ) => {
+    if (status === 'denied' && isNativeAndroidApp) {
+      return (
+        <PressScaleButton
+          type="button"
+          onClick={() => void openNativeAppSettings()}
+          className="h-9 px-3 rounded-full border border-[#B45309]/50 bg-[#FFFBEB] dark:bg-[#291B07] text-[#B45309] dark:text-[#FBBF24] text-xs font-semibold inline-flex items-center gap-1 shrink-0"
         >
-          <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-            className="w-full max-w-lg max-h-[calc(100dvh-2rem-var(--sat)-var(--sab))] flex flex-col rounded-3xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] overflow-hidden shadow-2xl"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-[#E2E8F0] dark:border-[#232832] shrink-0">
-              <div className="flex items-center gap-2">
-                <span className="font-display font-bold text-base text-[#0F172A] dark:text-[#F1F5F9]">
-                  FolioMD
-                </span>
-                <span className="text-xs font-mono text-[#64748B] tabular-nums">
-                  {step + 1} / 3
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={onFinish}
-                className="w-9 h-9 rounded-full inline-flex items-center justify-center hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] text-[#64748B]"
-                title="Skip onboarding"
-                aria-label="Skip onboarding"
-              >
-                <X className="w-4 h-4" />
-              </button>
+          <span>Settings</span>
+          <ExternalLink className="w-3 h-3" />
+        </PressScaleButton>
+      );
+    }
+    if (status === 'granted') {
+      return (
+        <div className="inline-flex items-center gap-1.5 shrink-0 pr-1">
+          <SuccessRadialBurst trigger={burstTrigger || 1} size={22} maxRadius={20} showCheckmark />
+          <span className="text-xs font-semibold text-[#15803D] dark:text-[#4ADE80]">
+            {grantedLabel}
+          </span>
+        </div>
+      );
+    }
+    return (
+      <PressScaleButton
+        type="button"
+        disabled={status === 'unsupported'}
+        onClick={onAllow}
+        className="h-9 px-4 rounded-full bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold inline-flex items-center justify-center shrink-0 disabled:opacity-50"
+      >
+        {status === 'denied' ? 'Blocked' : status === 'unsupported' ? 'N/A' : 'Allow'}
+      </PressScaleButton>
+    );
+  };
+
+  const slideVariants = {
+    enter: (dir: number) =>
+      reduceMotion
+        ? { opacity: 0 }
+        : { opacity: 0, x: dir > 0 ? 48 : -48, scale: 0.97 },
+    center: { opacity: 1, x: 0, scale: 1 },
+    exit: (dir: number) =>
+      reduceMotion
+        ? { opacity: 0 }
+        : { opacity: 0, x: dir > 0 ? -42 : 42, scale: 0.97 },
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 h-dvh w-full flex flex-col bg-white dark:bg-[#0B0D10] text-[#0F172A] dark:text-[#F8FAFC] overflow-hidden select-none"
+      data-testid="onboarding_fullscreen"
+    >
+      {/* Subtle Google-style centered ambient backdrop glow (pure canvas, zero workspace behind) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_22%,rgba(59,130,246,0.12)_0%,transparent_58%)] dark:bg-[radial-gradient(ellipse_at_50%_18%,rgba(59,130,246,0.22)_0%,rgba(10,18,38,0.45)_42%,transparent_72%)]"
+      />
+
+      {/* Top Safe-Area Bar */}
+      <header className="relative z-10 flex items-center justify-between px-5 pt-[calc(0.85rem+var(--sat))] pb-2 max-w-lg w-full mx-auto shrink-0">
+        <div className="flex items-center gap-2 min-w-[72px]">
+          {step > 0 ? (
+            <PressScaleButton
+              type="button"
+              onClick={() => goToStep(step - 1)}
+              aria-label="Previous slide"
+              className="w-10 h-10 -ml-2 rounded-full inline-flex items-center justify-center text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-white/10"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </PressScaleButton>
+          ) : (
+            <div className="inline-flex items-center gap-2">
+              <img
+                src="/pwa-192x192.png"
+                alt=""
+                aria-hidden="true"
+                className="w-6 h-6 rounded-[7px] ring-1 ring-black/10 dark:ring-white/15"
+              />
+              <span className="font-display font-bold text-sm tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
+                FolioMD
+              </span>
             </div>
+          )}
+        </div>
 
-            {/* Scrollable Step Body */}
-            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
-              {step === 0 && (
-                <div className="space-y-4">
-                  <div className="w-10 h-10 rounded-xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10] flex items-center justify-center text-[#1D4ED8] dark:text-[#3B82F6]">
-                    <Sparkles className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+        <PressScaleButton
+          type="button"
+          onClick={onFinish}
+          className="h-9 px-3.5 rounded-full text-xs font-semibold text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-white/10"
+        >
+          Skip
+        </PressScaleButton>
+      </header>
+
+      {/* Centered Swipeable Hero Stage */}
+      <motion.main
+        drag={reduceMotion ? false : 'x'}
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={0.18}
+        onDrag={handleDrag}
+        onDragEnd={handleDragEnd}
+        animate={{ x: dragOffset }}
+        transition={MotionSpec.Springs.snappy}
+        className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 max-w-lg w-full mx-auto overflow-y-auto no-scrollbar"
+      >
+        <AnimatePresence mode="wait" custom={direction} initial={false}>
+          <motion.div
+            key={step}
+            custom={direction}
+            variants={slideVariants}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={
+              reduceMotion
+                ? MotionTransitions.instantSpec
+                : {
+                    opacity: MotionTransitions.enterSpec,
+                    x: MotionSpec.Springs.snappy,
+                    scale: MotionSpec.Springs.snappy,
+                  }
+            }
+            className="w-full flex flex-col items-center text-center py-2"
+          >
+            {step === 0 && (
+              <div className="w-full space-y-7">
+                <LiveStudioPreviewStage />
+                <div className="space-y-2.5 px-2">
+                  <StaggeredEntrance index={0}>
+                    <h1 className="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
                       Welcome to FolioMD
-                    </h2>
-                    <p className="text-sm text-[#475569] dark:text-[#94A3B8] mt-1.5 leading-relaxed">
-                      Built by <strong className="text-[#0F172A] dark:text-[#F1F5F9]">nk2552003</strong> — your offline-first Android Markdown studio, live syntax engine, knowledge graph, and 10-widget student workspace.
+                    </h1>
+                  </StaggeredEntrance>
+                  <StaggeredEntrance index={1}>
+                    <p className="text-sm leading-relaxed text-[#475569] dark:text-[#94A3B8] max-w-sm mx-auto">
+                      Your offline-first Markdown studio for live equations, scrollable tables, and effortless note-taking — built by{' '}
+                      <span className="font-semibold text-[#0F172A] dark:text-[#DCEBFF]">nk2552003</span>.
                     </p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    {[
-                      { title: 'Clean Guide Vault', sub: 'Zero dummy data — Welcome note & setup guides only' },
-                      { title: '10 Android Widgets', sub: 'Pin capture, notes, pomodoro, tasks, steps & GPA' },
-                      { title: 'Smart .md & AI Share', sub: 'Auto-imports raw .md link content & AI chats' },
-                      { title: 'Background Alerts', sub: '3 Android channels for @remind(), timers & goals' },
-                    ].map((f) => (
-                      <div
-                        key={f.title}
-                        className="p-3.5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10]"
-                      >
-                        <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">{f.title}</div>
-                        <div className="text-[#64748B] mt-0.5 leading-snug">{f.sub}</div>
-                      </div>
-                    ))}
-                  </div>
+                  </StaggeredEntrance>
                 </div>
-              )}
+              </div>
+            )}
 
-              {step === 1 && (
-                <div className="space-y-4">
-                  <div>
-                    <h2 className="text-lg font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-                      Appearance, System Font & Padding
-                    </h2>
-                    <p className="text-xs text-[#475569] dark:text-[#94A3B8] mt-1">
-                      Follow your device system appearance and font, or choose a fixed studio style.
+            {step === 1 && (
+              <div className="w-full space-y-7">
+                <KnowledgeGraphPreviewStage />
+                <div className="space-y-2.5 px-2">
+                  <StaggeredEntrance index={0}>
+                    <h1 className="font-display text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
+                      Think in graphs &amp; blocks
+                    </h1>
+                  </StaggeredEntrance>
+                  <StaggeredEntrance index={1}>
+                    <p className="text-sm leading-relaxed text-[#475569] dark:text-[#94A3B8] max-w-sm mx-auto">
+                      Connect notes with <code className="font-mono text-[#1D4ED8] dark:text-[#9CC4FF]">[[wikilinks]]</code>, build Notion-style databases, and sketch Mermaid flowcharts without leaving your vault.
                     </p>
-                  </div>
-
-                  <div className="space-y-4 text-xs">
-                    <div>
-                      <div className="font-medium text-[#0F172A] dark:text-[#F1F5F9] mb-1.5">Theme</div>
-                      <div className="grid grid-cols-3 p-1 gap-1 rounded-xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10]">
-                        {(['system', 'light', 'dark'] as ThemePreference[]).map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            onClick={() => onUpdateSettings({ themePreference: t })}
-                            className={`h-10 rounded-lg font-medium capitalize transition-colors ${
-                              settings.themePreference === t
-                                ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
-                                : 'text-[#475569] dark:text-[#94A3B8]'
-                            }`}
-                          >
-                            {t === 'system' ? 'Follow System' : t}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="font-medium text-[#0F172A] dark:text-[#F1F5F9] mb-1.5">
-                        Typography
-                      </div>
-                      <div className="grid grid-cols-3 p-1 gap-1 rounded-xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10]">
-                        {(
-                          [
-                            { id: 'system', label: 'System Font' },
-                            { id: 'sans', label: 'DM Sans' },
-                            { id: 'serif', label: 'Reading Serif' },
-                          ] as Array<{ id: FontPreference; label: string }>
-                        ).map((f) => (
-                          <button
-                            key={f.id}
-                            type="button"
-                            onClick={() => onUpdateSettings({ fontPreference: f.id })}
-                            className={`h-10 rounded-lg font-medium transition-colors ${
-                              settings.fontPreference === f.id
-                                ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
-                                : 'text-[#475569] dark:text-[#94A3B8]'
-                            }`}
-                          >
-                            {f.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="font-medium text-[#0F172A] dark:text-[#F1F5F9] mb-1.5">
-                        Layout Padding Density
-                      </div>
-                      <div className="grid grid-cols-3 p-1 gap-1 rounded-xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10]">
-                        {(['compact', 'comfortable', 'relaxed'] as PaddingDensity[]).map((d) => (
-                          <button
-                            key={d}
-                            type="button"
-                            onClick={() => onUpdateSettings({ paddingDensity: d })}
-                            className={`h-10 rounded-lg font-medium capitalize transition-colors ${
-                              settings.paddingDensity === d
-                                ? 'bg-[#1D4ED8] dark:bg-[#3B82F6] text-white'
-                                : 'text-[#475569] dark:text-[#94A3B8]'
-                            }`}
-                          >
-                            {d}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
+                  </StaggeredEntrance>
                 </div>
-              )}
+              </div>
+            )}
 
-              {step === 2 && (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-5 h-5 text-[#1D4ED8] dark:text-[#3B82F6]" />
-                    <h2 className="text-lg font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-                      Device Permissions & File Handling
-                    </h2>
-                  </div>
-                  <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-                    All data stays 100% private on your device. Grant optional permissions below for
-                    offline durability, reminders, and Android step tracking.
-                  </p>
+            {step === 2 && (
+              <div className="w-full space-y-5">
+                <StudyToolkitPreviewStrip />
+                <div className="space-y-1.5 px-2">
+                  <StaggeredEntrance index={0}>
+                    <h1 className="font-display text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
+                      Focus tools &amp; smart alerts
+                    </h1>
+                  </StaggeredEntrance>
+                  <StaggeredEntrance index={1}>
+                    <p className="text-xs sm:text-sm leading-relaxed text-[#475569] dark:text-[#94A3B8] max-w-sm mx-auto">
+                      Optional permissions stay 100% private on your device.
+                    </p>
+                  </StaggeredEntrance>
+                </div>
+
+                <div className="w-full max-w-[360px] mx-auto space-y-2.5 text-left">
+                  <StaggeredEntrance index={2}>
+                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-[#E2E8F0] dark:border-[#232D42] bg-[#F8FAFC] dark:bg-[#111726]">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] dark:bg-[#1D4ED8]/20 text-[#1D4ED8] dark:text-[#9CC4FF] flex items-center justify-center shrink-0">
+                          <Bell className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                            Reminders &amp; Pomodoro
+                          </div>
+                          <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
+                            Timer &amp; @remind() alerts
+                          </div>
+                        </div>
+                      </div>
+                      {renderPermAction(notifPerm, permBurst.notif, handleRequestNotifications, 'On')}
+                    </div>
+                  </StaggeredEntrance>
+
+                  <StaggeredEntrance index={3}>
+                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-[#E2E8F0] dark:border-[#232D42] bg-[#F8FAFC] dark:bg-[#111726]">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] dark:bg-[#1D4ED8]/20 text-[#1D4ED8] dark:text-[#9CC4FF] flex items-center justify-center shrink-0">
+                          <Footprints className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                            Pedometer Breaks
+                          </div>
+                          <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
+                            On-device step sensor
+                          </div>
+                        </div>
+                      </div>
+                      {renderPermAction(motionPerm, permBurst.motion, handleRequestMotion, 'On')}
+                    </div>
+                  </StaggeredEntrance>
+
+                  <StaggeredEntrance index={4}>
+                    <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-[#E2E8F0] dark:border-[#232D42] bg-[#F8FAFC] dark:bg-[#111726]">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] dark:bg-[#1D4ED8]/20 text-[#1D4ED8] dark:text-[#9CC4FF] flex items-center justify-center shrink-0">
+                          <HardDrive className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                            Offline Vault Storage
+                          </div>
+                          <div className="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">
+                            Saves notes locally
+                          </div>
+                        </div>
+                      </div>
+                      {renderPermAction(storagePersisted, permBurst.storage, handleRequestStorage, 'Ready')}
+                    </div>
+                  </StaggeredEntrance>
 
                   {permHint && (
-                    <div className="px-3.5 py-2.5 rounded-xl border border-[#B45309]/40 bg-[#FFFBEB] dark:bg-[#291B07] text-[11px] text-[#B45309] dark:text-[#FBBF24]">
+                    <p className="text-[11px] text-center text-[#B45309] dark:text-[#FBBF24] pt-1">
                       {permHint}
-                    </div>
+                    </p>
                   )}
+                </div>
+              </div>
+            )}
 
-                  <div className="space-y-2.5 text-xs">
-                    <div className="p-3.5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10] flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <HardDrive className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                        <div>
-                          <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
-                            Persistent Local Vault Storage
-                          </div>
-                          <div className="text-[#64748B]">
-                            {isNativeAndroidApp
-                              ? 'Protected automatically inside native Android app storage'
-                              : 'Protects notes from OS cache eviction'}
-                          </div>
-                        </div>
-                      </div>
-                      {renderPermButton(storagePersisted, handleRequestStorage)}
-                    </div>
+            {step === 3 && (
+              <div className="w-full space-y-5">
+                <PersonalizePreviewCard
+                  fontPreference={settings.fontPreference}
+                  paddingDensity={settings.paddingDensity}
+                />
 
-                    <div className="p-3.5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10] flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <Bell className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                        <div>
-                          <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
-                            Study & Deadline Notifications
-                          </div>
-                          <div className="text-[#64748B]">Alerts for Pomodoro breaks and exams</div>
-                        </div>
-                      </div>
-                      {renderPermButton(notifPerm, handleRequestNotifications)}
-                    </div>
+                <div className="space-y-1 px-2">
+                  <StaggeredEntrance index={0}>
+                    <h1 className="font-display text-2xl sm:text-[26px] font-extrabold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
+                      Make it yours
+                    </h1>
+                  </StaggeredEntrance>
+                  <StaggeredEntrance index={1}>
+                    <p className="text-xs sm:text-sm text-[#475569] dark:text-[#94A3B8]">
+                      Preview your theme and typography live.
+                    </p>
+                  </StaggeredEntrance>
+                </div>
 
-                    <div className="p-3.5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10] flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <Footprints className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                        <div>
-                          <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
-                            Motion Sensor (Pedometer)
-                          </div>
-                          <div className="text-[#64748B]">Counts steps during active study walks</div>
-                        </div>
-                      </div>
-                      {renderPermButton(motionPerm, handleRequestMotion, 'Ready')}
-                    </div>
-
-                    <div className="p-3.5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10] flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <FileCode2
-                          className={`w-4 h-4 shrink-0 ${
-                            fileHandlerRegistered
-                              ? 'text-[#15803D] dark:text-[#22C55E]'
-                              : 'text-[#64748B]'
+                <div className="w-full max-w-[360px] mx-auto space-y-3 text-left">
+                  {/* Theme Segmented Control with Circular Theme Reveal */}
+                  <div className="grid grid-cols-3 gap-2 p-1 rounded-2xl bg-[#F1F5F9] dark:bg-[#111726] border border-[#E2E8F0] dark:border-[#232D42]">
+                    {(
+                      [
+                        { id: 'light', label: 'Light', icon: Sun },
+                        { id: 'dark', label: 'Dark', icon: Moon },
+                        { id: 'system', label: 'System', icon: Monitor },
+                      ] as const
+                    ).map(({ id, label, icon: Icon }) => {
+                      const active = settings.themePreference === id;
+                      return (
+                        <motion.button
+                          key={id}
+                          type="button"
+                          whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+                          transition={MotionSpec.Springs.snappy}
+                          onClick={(e) => handleThemePick(id, e)}
+                          className={`relative h-10 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                            active
+                              ? 'text-[#1D4ED8] dark:text-[#F8FAFC]'
+                              : 'text-[#475569] dark:text-[#94A3B8]'
                           }`}
-                        />
-                        <div>
-                          <div className="font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
-                            OS .md File &amp; Share Handler
-                          </div>
-                          <div className="text-[#64748B]">
-                            {isNativeAndroidApp
-                              ? 'Native Android Open-With (.md) & Share-To intents active'
-                              : fileHandlerRegistered
-                              ? 'Tapping .md files suggests FolioMD when installed as a PWA'
-                              : 'Available when installed as an Android APK or Chrome PWA'}
-                          </div>
-                        </div>
-                      </div>
-                      <span
-                        className={`text-[11px] font-mono shrink-0 ${
-                          fileHandlerRegistered
-                            ? 'text-[#15803D] dark:text-[#22C55E]'
-                            : 'text-[#64748B]'
-                        }`}
-                      >
-                        {fileHandlerRegistered ? 'Active' : 'Web Only'}
-                      </span>
-                    </div>
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="onboarding-theme-pill"
+                              transition={reduceMotion ? MotionTransitions.instantSpec : MotionSpec.Springs.snappy}
+                              className="absolute inset-0 rounded-xl bg-white dark:bg-[#1D4ED8] shadow-sm"
+                            />
+                          )}
+                          <Icon className="relative z-10 w-3.5 h-3.5" />
+                          <span className="relative z-10">{label}</span>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Font Preference */}
+                  <div className="grid grid-cols-3 gap-2 p-1 rounded-2xl bg-[#F1F5F9] dark:bg-[#111726] border border-[#E2E8F0] dark:border-[#232D42]">
+                    {(['system', 'sans', 'serif'] as FontPreference[]).map((f) => {
+                      const active = settings.fontPreference === f;
+                      return (
+                        <motion.button
+                          key={f}
+                          type="button"
+                          whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+                          transition={MotionSpec.Springs.snappy}
+                          onClick={() => onUpdateSettings({ fontPreference: f })}
+                          className={`relative h-9 rounded-xl text-xs font-semibold capitalize transition-colors ${
+                            active
+                              ? 'text-[#1D4ED8] dark:text-[#F8FAFC]'
+                              : 'text-[#475569] dark:text-[#94A3B8]'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="onboarding-font-pill"
+                              transition={reduceMotion ? MotionTransitions.instantSpec : MotionSpec.Springs.snappy}
+                              className="absolute inset-0 rounded-xl bg-white dark:bg-[#1E293B] shadow-sm"
+                            />
+                          )}
+                          <span className="relative z-10">{f}</span>
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Padding Density */}
+                  <div className="grid grid-cols-3 gap-2 p-1 rounded-2xl bg-[#F1F5F9] dark:bg-[#111726] border border-[#E2E8F0] dark:border-[#232D42]">
+                    {(['compact', 'comfortable', 'relaxed'] as PaddingDensity[]).map((d) => {
+                      const active = settings.paddingDensity === d;
+                      return (
+                        <motion.button
+                          key={d}
+                          type="button"
+                          whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+                          transition={MotionSpec.Springs.snappy}
+                          onClick={() => onUpdateSettings({ paddingDensity: d })}
+                          className={`relative h-9 rounded-xl text-xs font-semibold capitalize transition-colors ${
+                            active
+                              ? 'text-[#1D4ED8] dark:text-[#F8FAFC]'
+                              : 'text-[#475569] dark:text-[#94A3B8]'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="onboarding-density-pill"
+                              transition={reduceMotion ? MotionTransitions.instantSpec : MotionSpec.Springs.snappy}
+                              className="absolute inset-0 rounded-xl bg-white dark:bg-[#1E293B] shadow-sm"
+                            />
+                          )}
+                          <span className="relative z-10">{d}</span>
+                        </motion.button>
+                      );
+                    })}
                   </div>
                 </div>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div
-              className={`px-5 py-3.5 border-t border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#0B0D10] grid gap-2.5 shrink-0 ${
-                step === 0 ? 'grid-cols-1' : 'grid-cols-2'
-              }`}
-            >
-              {step > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setStep((s) => Math.max(0, s - 1))}
-                  className="w-full h-11 inline-flex items-center justify-center gap-1 px-3 rounded-xl border border-[#CBD5E1] dark:border-[#333B48] bg-white dark:bg-[#13161B] text-xs font-semibold"
-                >
-                  <ChevronLeft className="w-4 h-4 shrink-0" />
-                  <span>Back</span>
-                </button>
-              )}
-
-              {step < 2 ? (
-                <button
-                  type="button"
-                  onClick={() => setStep((s) => s + 1)}
-                  className="w-full h-11 inline-flex items-center justify-center gap-1 px-4 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:bg-[#1E40AF] transition-colors"
-                >
-                  <span>Continue</span>
-                  <ChevronRight className="w-4 h-4 shrink-0" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onFinish}
-                  className="w-full h-11 inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold hover:bg-[#1E40AF] transition-colors"
-                >
-                  <Check className="w-4 h-4 shrink-0" />
-                  <span>Start Studying</span>
-                </button>
-              )}
-            </div>
+              </div>
+            )}
           </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        </AnimatePresence>
+      </motion.main>
+
+      {/* Bottom Safe-Area Pill Indicator & Primary CTA */}
+      <footer className="relative z-10 px-6 pt-3 pb-[calc(1.25rem+var(--sab))] max-w-lg w-full mx-auto space-y-5 shrink-0">
+        {/* Google-Style Morphing Width Indicator Pills (springSnappy) */}
+        <div className="flex items-center justify-center gap-2" role="tablist" aria-label="Onboarding progress">
+          {Array.from({ length: TOTAL_STEPS }, (_, idx) => {
+            const isCurrent = idx === step;
+            return (
+              <button
+                key={idx}
+                type="button"
+                role="tab"
+                aria-selected={isCurrent}
+                aria-label={`Step ${idx + 1} of ${TOTAL_STEPS}`}
+                onClick={() => goToStep(idx)}
+                className="p-1.5 -m-1.5 flex items-center justify-center"
+              >
+                <motion.span
+                  animate={{
+                    width: isCurrent ? 28 : 8,
+                    backgroundColor: isCurrent ? '#3B82F6' : 'rgba(148, 163, 184, 0.42)',
+                  }}
+                  transition={reduceMotion ? MotionTransitions.instantSpec : MotionSpec.Springs.snappy}
+                  className="block h-2 rounded-full"
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Full-Width Press-Scaled CTA */}
+        {step < TOTAL_STEPS - 1 ? (
+          <PressScaleButton
+            type="button"
+            onClick={() => goToStep(step + 1)}
+            className="w-full h-13 rounded-full bg-[#1D4ED8] dark:bg-[#3B82F6] hover:bg-[#1E40AF] dark:hover:bg-[#2563EB] text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-[0_12px_30px_rgba(29,78,216,0.34)]"
+          >
+            <span>Continue</span>
+            <ChevronRight className="w-4 h-4" />
+          </PressScaleButton>
+        ) : (
+          <PressScaleButton
+            type="button"
+            prePulse
+            onClick={onFinish}
+            className="w-full h-13 rounded-full bg-[#1D4ED8] dark:bg-[#3B82F6] hover:bg-[#1E40AF] dark:hover:bg-[#2563EB] text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_14px_34px_rgba(29,78,216,0.4)]"
+          >
+            <span>Start Writing</span>
+            <ChevronRight className="w-4 h-4" />
+          </PressScaleButton>
+        )}
+      </footer>
+    </div>
   );
 };

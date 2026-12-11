@@ -1,6 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" rx="96" fill="#0F172A" />
-  <rect x="64" y="64" width="384" height="384" rx="56" fill="#13161B" stroke="#232832" stroke-width="8" />
-  <path d="M148 344V168h44l64 96 64-96h44v176h-42V238l-56 84h-20l-56-84v106h-42z" fill="#F1F5F9" />
-  <rect x="148" y="372" width="216" height="16" rx="4" fill="#3B82F6" />
+  <defs>
+    <linearGradient id="bg" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#151921" />
+      <stop offset="55%" stop-color="#0B0F1A" />
+      <stop offset="100%" stop-color="#0E1E4E" />
+    </linearGradient>
+    <radialGradient id="bottomGlow" cx="0.5" cy="0.96" r="0.6">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.72" />
+      <stop offset="55%" stop-color="#1D4ED8" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#0B0D10" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="ribbonMain" x1="0.12" y1="0.2" x2="0.88" y2="0.8">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="28%" stop-color="#DCEBFF" />
+      <stop offset="56%" stop-color="#60A5FA" />
+      <stop offset="82%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#1D4ED8" />
+    </linearGradient>
+    <linearGradient id="ribbonBack" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0%" stop-color="#9CC4FF" stop-opacity="0.6" />
+      <stop offset="100%" stop-color="#1D4ED8" stop-opacity="0.55" />
+    </linearGradient>
+    <filter id="glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="12" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <rect width="512" height="512" rx="112" fill="url(#bottomGlow)" />
+  <rect x="3" y="3" width="506" height="506" rx="109" fill="none" stroke="#3B82F6" stroke-opacity="0.24" stroke-width="4" />
+  <!-- Recessed ribbon fold -->
+  <path d="M126 368 C134 275 150 226 172 212 L256 326 L340 212 C362 226 378 275 386 368"
+        fill="none" stroke="url(#ribbonBack)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)" />
+  <!-- Primary luminous folded M ribbon -->
+  <path d="M112 356 C106 250 112 192 126 168 C138 148 158 154 176 178 L256 296 L336 178 C354 154 374 148 386 168 C400 192 406 250 400 356"
+        fill="none" stroke="url(#ribbonMain)" stroke-width="42" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)" />
+  <!-- 3 Knowledge-Graph luminous node dots -->
+  <circle cx="136" cy="176" r="14" fill="#FFFFFF" />
+  <circle cx="256" cy="302" r="15" fill="#FFFFFF" />
+  <circle cx="376" cy="176" r="14" fill="#FFFFFF" />
 </svg>

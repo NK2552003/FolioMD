@@ -3,7 +3,6 @@ import {
   Bot,
   Calendar,
   Clock,
-  Database,
   FilePlus,
   FileText,
   FolderTree,
@@ -21,7 +20,9 @@ import { MarkdownEditor } from './components/editor/MarkdownEditor';
 import { FileExplorer } from './components/explorer/FileExplorer';
 import type { SettingsTab } from './components/settings/SettingsHub';
 import { FloatingPomodoro } from './components/widgets/FloatingPomodoro';
+import { MobileQuickCreateMenu } from './components/widgets/MobileQuickCreateMenu';
 import { OfflineIndicator, PWAInstallButton } from './components/widgets/PWAWidgets';
+import { OnboardingModal } from './components/onboarding/OnboardingModal';
 import type { NoteTemplate } from './data/templates';
 import { useVaultStore } from './hooks/useVaultStore';
 import type { AppSection, DetectedAiChat, EditorViewMode, StudySubTab } from './types/vault';
@@ -44,6 +45,11 @@ import {
   fetchRemoteMarkdownContent,
   resolveRemoteMarkdownUrl,
 } from './utils/remoteMarkdownFetcher';
+import {
+  MotionSpec,
+  triggerCircularThemeReveal,
+  useReduceMotion,
+} from './utils/motionSpec';
 
 const NotionDatabaseView = lazy(() =>
   import('./components/database/NotionDatabaseView').then((m) => ({ default: m.NotionDatabaseView }))
@@ -70,9 +76,6 @@ const AiChatSuggestionBanner = lazy(() =>
   import('./components/widgets/AiChatCaptureModal').then((m) => ({
     default: m.AiChatSuggestionBanner,
   }))
-);
-const OnboardingModal = lazy(() =>
-  import('./components/onboarding/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
 );
 const CommandPalette = lazy(() =>
   import('./components/widgets/CommandPalette').then((m) => ({ default: m.CommandPalette }))
@@ -802,6 +805,26 @@ export default function App() {
 
   const activeVersions = vault.activeFile ? vault.versions[vault.activeFile.id] || [] : [];
   const totalVersionsCount = Object.values(vault.versions).reduce((s, arr) => s + arr.length, 0);
+  const reduceMotion = useReduceMotion();
+
+  const handleAnimatedThemeToggle = (e?: React.MouseEvent<HTMLButtonElement>) => {
+    const nextTheme: 'light' | 'dark' = vault.theme === 'dark' ? 'light' : 'dark';
+    const origin = e ? { x: e.clientX, y: e.clientY } : null;
+    triggerCircularThemeReveal(origin, nextTheme, vault.toggleTheme, reduceMotion);
+  };
+
+  if (!vault.onboardingComplete) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <OnboardingModal
+          open
+          settings={vault.settings}
+          onUpdateSettings={vault.updateSettings}
+          onFinish={vault.completeOnboarding}
+        />
+      </MotionConfig>
+    );
+  }
 
   return (
     <MotionConfig reducedMotion="user">
@@ -813,12 +836,13 @@ export default function App() {
         />
 
         {/* True Floating Frosted-Glass Capsule Primary Header (Matches Mobile Floating Dock) */}
-        <header className="fixed safe-top-header inset-x-3 sm:inset-x-5 z-40 mx-auto max-w-[1440px] h-12 px-2 sm:px-3 rounded-full floating-capsule flex items-center justify-between gap-3 sm:gap-6">
+        <header className="fixed safe-top-header inset-x-3 sm:inset-x-5 z-40 mx-auto max-w-[1440px] h-12 px-2.5 sm:px-3.5 rounded-full floating-capsule flex items-center justify-between gap-2 sm:gap-5 overflow-hidden">
           {/* Zone 1: Brand Wordmark + Desktop Sidebar Toggle */}
-          <div className="flex items-center gap-1.5 pl-1 shrink-0">
+          <div className="flex items-center gap-1.5 min-w-0 shrink-0">
             <motion.button
               type="button"
-              whileTap={{ scale: 0.9 }}
+              whileTap={{ scale: 0.92 }}
+              transition={MotionSpec.Springs.snappy}
               onClick={() => setSidebarOpen((v) => !v)}
               className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-full hover:bg-[#0F172A]/6 dark:hover:bg-white/10 text-[#475569] dark:text-[#94A3B8] transition-colors"
               title="Toggle Vault Sidebar (Ctrl+B)"
@@ -826,13 +850,21 @@ export default function App() {
             >
               <PanelLeft className="w-4 h-4" />
             </motion.button>
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.96 }}
+              transition={MotionSpec.Springs.snappy}
               onClick={() => setSection('editor')}
-              className="font-display text-base font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC] px-1 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 font-display text-[15px] sm:text-base font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC] pl-0.5 pr-1 whitespace-nowrap shrink-0"
             >
-              FolioMD
-            </button>
+              <img
+                src="/pwa-192x192.png"
+                alt=""
+                aria-hidden="true"
+                className="w-6 h-6 rounded-[7px] shadow-xs ring-1 ring-black/10 dark:ring-white/15 shrink-0"
+              />
+              <span>FolioMD</span>
+            </motion.button>
           </div>
 
           {/* Zone 2: Fluid Desktop Pill Navigation (Matching Floating Dock Active Pill) */}
@@ -853,6 +885,7 @@ export default function App() {
                   key={item.id}
                   type="button"
                   whileTap={{ scale: 0.94 }}
+                  transition={MotionSpec.Springs.snappy}
                   onClick={() => setSection(item.id)}
                   className={`relative h-8.5 px-4 rounded-full inline-flex items-center justify-center transition-colors whitespace-nowrap shrink-0 ${
                     active
@@ -863,7 +896,7 @@ export default function App() {
                   {active && (
                     <motion.span
                       layoutId="desktop-nav-pill"
-                      transition={{ type: 'spring', stiffness: 430, damping: 32 }}
+                      transition={MotionSpec.Springs.snappy}
                       className="absolute inset-0 rounded-full bg-[#1D4ED8]/12 dark:bg-[#3B82F6]/20"
                     />
                   )}
@@ -873,13 +906,14 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Pure Borderless Icon-Only Utility Controls (No Box Outlines / No Filled Boxes) */}
-          <div className="flex items-center gap-0.5 shrink-0">
+          {/* Zone 3: Balanced Borderless Icon-Only Utility Controls (Spacious & Uncramped on Mobile) */}
+          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
             <motion.button
               type="button"
-              whileTap={{ scale: 0.88 }}
+              whileTap={{ scale: 0.9 }}
+              transition={MotionSpec.Springs.snappy}
               onClick={() => setCommandOpen(true)}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-full text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] hover:text-[#0F172A] dark:hover:text-[#F1F5F9] transition-colors"
+              className="w-8.5 h-8.5 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] hover:text-[#0F172A] dark:hover:text-[#F1F5F9] transition-colors"
               title="Search & Command Palette (Ctrl+K)"
               aria-label="Open command palette"
             >
@@ -888,12 +922,13 @@ export default function App() {
 
             <motion.button
               type="button"
-              whileTap={{ scale: 0.88 }}
+              whileTap={{ scale: 0.9 }}
+              transition={MotionSpec.Springs.snappy}
               onClick={() => {
                 setAiModalInitial(detectedAiChat);
                 setAiModalOpen(true);
               }}
-              className={`relative w-9 h-9 inline-flex items-center justify-center rounded-full transition-colors ${
+              className={`hidden md:inline-flex relative w-9 h-9 items-center justify-center rounded-full transition-colors ${
                 detectedAiChat
                   ? 'text-[#1D4ED8] dark:text-[#3B82F6] bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15'
                   : 'text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] hover:text-[#1D4ED8] dark:hover:text-[#3B82F6]'
@@ -909,9 +944,12 @@ export default function App() {
 
             <motion.button
               type="button"
-              whileTap={{ scale: 0.88 }}
+              whileTap={{ scale: 0.9 }}
+              transition={MotionSpec.Springs.snappy}
               onClick={() => setShowFloatingTimer((v) => !v)}
-              className={`w-9 h-9 inline-flex items-center justify-center rounded-full transition-colors ${
+              className={`${
+                showFloatingTimer || pomodoroRunning ? 'inline-flex' : 'hidden md:inline-flex'
+              } w-8.5 h-8.5 sm:w-9 sm:h-9 items-center justify-center rounded-full transition-colors ${
                 showFloatingTimer || pomodoroRunning
                   ? 'text-[#1D4ED8] dark:text-[#3B82F6] bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15'
                   : 'text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] hover:text-[#0F172A] dark:hover:text-[#F1F5F9]'
@@ -924,9 +962,10 @@ export default function App() {
 
             <motion.button
               type="button"
-              whileTap={{ scale: 0.88 }}
-              onClick={vault.toggleTheme}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-full text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] hover:text-[#0F172A] dark:hover:text-[#F1F5F9] transition-colors"
+              whileTap={{ scale: 0.9 }}
+              transition={MotionSpec.Springs.snappy}
+              onClick={handleAnimatedThemeToggle}
+              className="w-8.5 h-8.5 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] hover:text-[#0F172A] dark:hover:text-[#F1F5F9] transition-colors"
               title={vault.theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               aria-label="Toggle theme"
             >
@@ -935,9 +974,10 @@ export default function App() {
 
             <motion.button
               type="button"
-              whileTap={{ scale: 0.88 }}
+              whileTap={{ scale: 0.9 }}
+              transition={MotionSpec.Springs.snappy}
               onClick={() => setSection(section === 'graph' ? 'editor' : 'graph')}
-              className={`lg:hidden w-9 h-9 inline-flex items-center justify-center rounded-full transition-colors ${
+              className={`lg:hidden w-8.5 h-8.5 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full transition-colors ${
                 section === 'graph'
                   ? 'text-[#1D4ED8] dark:text-[#3B82F6] bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15'
                   : 'text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27]'
@@ -950,9 +990,10 @@ export default function App() {
 
             <motion.button
               type="button"
-              whileTap={{ scale: 0.88 }}
+              whileTap={{ scale: 0.9 }}
+              transition={MotionSpec.Springs.snappy}
               onClick={() => setSection(section === 'settings' ? 'editor' : 'settings')}
-              className={`lg:hidden w-9 h-9 inline-flex items-center justify-center rounded-full transition-colors ${
+              className={`lg:hidden w-8.5 h-8.5 sm:w-9 sm:h-9 inline-flex items-center justify-center rounded-full transition-colors ${
                 section === 'settings'
                   ? 'text-[#1D4ED8] dark:text-[#3B82F6] bg-[#1D4ED8]/10 dark:bg-[#3B82F6]/15'
                   : 'text-[#475569] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27]'
@@ -963,17 +1004,20 @@ export default function App() {
               <Settings className="w-4 h-4" />
             </motion.button>
 
-            <PWAInstallButton />
+            <div className="hidden md:inline-flex items-center">
+              <PWAInstallButton />
+            </div>
 
             <motion.button
               type="button"
-              whileTap={{ scale: 0.88 }}
+              whileTap={{ scale: 0.9 }}
+              transition={MotionSpec.Springs.snappy}
               onClick={() => {
                 vault.createFile(`Note ${localDateLabel()}.md`, null);
                 setSection('editor');
                 setEditorMode(window.innerWidth >= 1024 ? 'split' : 'live');
               }}
-              className="hidden sm:inline-flex w-9 h-9 items-center justify-center rounded-full text-[#1D4ED8] dark:text-[#3B82F6] hover:bg-[#1D4ED8]/10 dark:hover:bg-[#3B82F6]/15 shrink-0 transition-colors"
+              className="hidden lg:inline-flex w-9 h-9 items-center justify-center rounded-full text-[#1D4ED8] dark:text-[#3B82F6] hover:bg-[#1D4ED8]/10 dark:hover:bg-[#3B82F6]/15 shrink-0 transition-colors"
               title="Create New Markdown Note"
               aria-label="Create New Markdown Note"
             >
@@ -1359,89 +1403,30 @@ export default function App() {
           </main>
         </div>
 
-        {/* Centered Quick-Create Backdrop & Popover (Rises directly from center floating + orb) */}
-        <AnimatePresence>
-          {mobileFabOpen && (
-            <>
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.14 }}
-                onClick={() => setMobileFabOpen(false)}
-                className="lg:hidden fixed inset-0 z-30 bg-black/15 dark:bg-black/35 backdrop-blur-[1px]"
-                aria-hidden="true"
-              />
-              <motion.div
-                initial={{ opacity: 0, y: 14, scale: 0.94 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 10, scale: 0.94 }}
-                transition={{ type: 'spring', stiffness: 440, damping: 30 }}
-                className="lg:hidden fixed safe-bottom-fab inset-x-0 mx-auto z-40 w-[min(calc(100vw-2rem),280px)] rounded-2xl floating-capsule p-1.5 space-y-1 origin-bottom"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    vault.createFile(`Note ${localDateLabel()}.md`, null);
-                    setSection('editor');
-                    setEditorMode('live');
-                    setMobileFabOpen(false);
-                  }}
-                  className="w-full h-11 px-3 rounded-xl text-left text-xs font-medium hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] flex items-center gap-2.5 transition-colors"
-                >
-                  <FilePlus className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                  <span className="truncate">Blank Markdown Note</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAiModalInitial(detectedAiChat);
-                    setAiModalOpen(true);
-                    setMobileFabOpen(false);
-                  }}
-                  className="w-full h-11 px-3 rounded-xl text-left text-xs font-medium hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] flex items-center gap-2.5 transition-colors"
-                >
-                  <Bot className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                  <span className="truncate">Capture AI App Chat</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSection('database');
-                    setMobileFabOpen(false);
-                  }}
-                  className="w-full h-11 px-3 rounded-xl text-left text-xs font-medium hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] flex items-center gap-2.5 transition-colors"
-                >
-                  <Database className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                  <span className="truncate">Workspace Databases</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStudySubTab('templates');
-                    setSection('study');
-                    setMobileFabOpen(false);
-                  }}
-                  className="w-full h-11 px-3 rounded-xl text-left text-xs font-medium hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] flex items-center gap-2.5 transition-colors"
-                >
-                  <FileText className="w-4 h-4 text-[#1D4ED8] dark:text-[#3B82F6] shrink-0" />
-                  <span className="truncate">Notion &amp; Cornell Templates</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCommandOpen(true);
-                    setMobileFabOpen(false);
-                  }}
-                  className="w-full h-11 px-3 rounded-xl text-left text-xs font-medium hover:bg-[#F1F5F9] dark:hover:bg-[#1A1F27] flex items-center gap-2.5 transition-colors"
-                >
-                  <Search className="w-4 h-4 text-[#475569] dark:text-[#94A3B8] shrink-0" />
-                  <span className="truncate">Quick Switcher</span>
-                </button>
-              </motion.div>
-            </>
-          )}
-        </AnimatePresence>
+        {/* Full-Width Staggered Floating Quick-Create Menu (Each Option Floats Independently with Inner Delays) */}
+        <MobileQuickCreateMenu
+          open={mobileFabOpen}
+          hasDetectedAiChat={!!detectedAiChat}
+          pomodoroRunning={pomodoroRunning}
+          showFloatingTimer={showFloatingTimer}
+          onClose={() => setMobileFabOpen(false)}
+          onCreateNote={() => {
+            vault.createFile(`Note ${localDateLabel()}.md`, null);
+            setSection('editor');
+            setEditorMode('live');
+          }}
+          onOpenAiCapture={() => {
+            setAiModalInitial(detectedAiChat);
+            setAiModalOpen(true);
+          }}
+          onToggleTimer={() => setShowFloatingTimer((v) => !v)}
+          onOpenDatabases={() => setSection('database')}
+          onOpenTemplates={() => {
+            setStudySubTab('templates');
+            setSection('study');
+          }}
+          onOpenCommandPalette={() => setCommandOpen(true)}
+        />
 
         {/* v1.1.1 Sculpted Center-Cut Floating Capsule Dock with Rounded-Shoulder Cradle + Real macOS Frosted Blur via clip-path */}
         <nav
@@ -1481,6 +1466,7 @@ export default function App() {
           <motion.button
             type="button"
             whileTap={{ scale: 0.9 }}
+            transition={MotionSpec.Springs.snappy}
             onClick={() => setMobileFabOpen((v) => !v)}
             className={`absolute inset-x-0 mx-auto -top-[7px] z-20 w-[48px] h-[48px] rounded-full flex items-center justify-center transition-colors ${
               mobileFabOpen
@@ -1493,11 +1479,17 @@ export default function App() {
           >
             <motion.span
               animate={{ rotate: mobileFabOpen ? 45 : 0 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+              transition={MotionSpec.Springs.playful}
               className="inline-flex items-center justify-center"
             >
               <Plus className="w-[22px] h-[22px] stroke-[2.4]" />
             </motion.span>
+            {!mobileFabOpen && detectedAiChat && (
+              <span
+                aria-hidden="true"
+                className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-[#38BDF8] ring-2 ring-[#1D4ED8] dark:ring-[#3B82F6]"
+              />
+            )}
           </motion.button>
 
           {/* 5 Symmetrical Slots: 2 Left Tabs · Open Center Cradle · 2 Right Tabs */}
@@ -1527,7 +1519,7 @@ export default function App() {
                   {active && (
                     <motion.span
                       layoutId="floating-dock-pill"
-                      transition={{ type: 'spring', stiffness: 430, damping: 32 }}
+                      transition={MotionSpec.Springs.snappy}
                       className="absolute inset-0 rounded-full bg-[#1D4ED8]/14 dark:bg-[#3B82F6]/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
                     />
                   )}
@@ -1565,7 +1557,7 @@ export default function App() {
                   {active && (
                     <motion.span
                       layoutId="floating-dock-pill"
-                      transition={{ type: 'spring', stiffness: 430, damping: 32 }}
+                      transition={MotionSpec.Springs.snappy}
                       className="absolute inset-0 rounded-full bg-[#1D4ED8]/14 dark:bg-[#3B82F6]/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
                     />
                   )}
@@ -1681,17 +1673,6 @@ export default function App() {
           </Suspense>
         )}
 
-        {!vault.onboardingComplete && (
-          <Suspense fallback={null}>
-            <OnboardingModal
-              open={!vault.onboardingComplete}
-              settings={vault.settings}
-              onUpdateSettings={vault.updateSettings}
-              onFinish={vault.completeOnboarding}
-            />
-          </Suspense>
-        )}
-
         <OfflineIndicator />
 
         <AnimatePresence>
@@ -1700,7 +1681,7 @@ export default function App() {
               initial={{ opacity: 0, y: -14, scale: 0.94 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -10, scale: 0.94 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+              transition={MotionSpec.Springs.snappy}
               className="fixed safe-top-toast left-1/2 -translate-x-1/2 z-50 max-w-[min(calc(100%-2rem),460px)] px-4 h-10 inline-flex items-center justify-center rounded-full border border-[#CBD5E1] dark:border-[#333B48] bg-[#0F172A] dark:bg-[#F1F5F9] text-white dark:text-[#0F172A] text-xs font-semibold shadow-xl truncate"
             >
               {vault.toast}

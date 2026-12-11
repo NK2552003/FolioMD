@@ -1101,13 +1101,20 @@ export const SettingsHub: React.FC<SettingsHubProps> = ({
           {tab === 'policies' && (
             <div className="space-y-4 text-xs leading-relaxed text-[#475569] dark:text-[#CBD5E1]">
               <div className="pb-4 border-b border-[#E2E8F0] dark:border-[#232832] flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">
-                    About FolioMD, Privacy &amp; Legal
-                  </h1>
-                  <p className="text-xs text-[#64748B] mt-1">
-                    Created by <strong className="text-[#0F172A] dark:text-[#F1F5F9]">{CREATOR_HANDLE}</strong> · Build {appVersion} · Package <code className="font-mono">{ANDROID_PACKAGE_ID}</code>
-                  </p>
+                <div className="flex items-center gap-3">
+                  <img
+                    src="/splash-logo.png"
+                    alt="FolioMD logo"
+                    className="w-11 h-11 rounded-xl shadow-md shadow-[#1D4ED8]/20 ring-1 ring-white/15 shrink-0"
+                  />
+                  <div>
+                    <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F1F5F9]">
+                      About FolioMD, Privacy &amp; Legal
+                    </h1>
+                    <p className="text-xs text-[#64748B] mt-1">
+                      Created by <strong className="text-[#0F172A] dark:text-[#F1F5F9]">{CREATOR_HANDLE}</strong> · Build {appVersion} · Package <code className="font-mono">{ANDROID_PACKAGE_ID}</code>
+                    </p>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button

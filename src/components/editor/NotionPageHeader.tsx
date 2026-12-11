@@ -209,36 +209,50 @@ export const NotionPageHeader: React.FC<NotionPageHeaderProps> = ({
           </span>
         </div>
 
-        {/* Notion Page Action Strip — Compact Bordered Capsule Anchored Right */}
+        {/* Notion Page Action Strip — Compact Bordered Capsule Anchored Right (Mobile shows only usable controls) */}
         <div className="flex items-center gap-0.5 p-0.5 rounded-full border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] shrink-0">
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.9 }}
+            transition={{ type: 'spring', stiffness: 700, damping: 40 }}
             onClick={onToggleStar}
-            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-white dark:hover:bg-[#1A1F27] transition-colors"
+            className="w-8 h-8 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center hover:bg-white dark:hover:bg-[#1A1F27] transition-colors"
             title={file.starred ? 'Remove from Favorites' : 'Add to Favorites'}
             aria-label="Toggle favorite"
           >
-            <Star
-              className={`w-3.5 h-3.5 ${
-                file.starred
-                  ? 'fill-[#B45309] text-[#B45309] dark:fill-[#F59E0B] dark:text-[#F59E0B]'
-                  : 'text-[#64748B]'
-              }`}
-            />
-          </button>
-          <button
+            <motion.span
+              key={file.starred ? 'starred' : 'unstarred'}
+              initial={file.starred ? { scale: 0.75 } : false}
+              animate={file.starred ? { scale: [1, 1.35, 1] } : { scale: 1 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 22 }}
+              className="inline-flex items-center justify-center"
+            >
+              <Star
+                className={`w-3.5 h-3.5 ${
+                  file.starred
+                    ? 'fill-[#B45309] text-[#B45309] dark:fill-[#F59E0B] dark:text-[#F59E0B]'
+                    : 'text-[#64748B]'
+                }`}
+              />
+            </motion.span>
+          </motion.button>
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.9 }}
+            transition={{ type: 'spring', stiffness: 700, damping: 40 }}
             onClick={() => onUpdateMeta({ fullWidth: !file.fullWidth })}
-            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-white dark:hover:bg-[#1A1F27] text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#F1F5F9] transition-colors"
+            className="hidden md:inline-flex w-7 h-7 rounded-full items-center justify-center hover:bg-white dark:hover:bg-[#1A1F27] text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#F1F5F9] transition-colors"
             title={file.fullWidth ? 'Standard page width' : 'Full-width Notion page'}
             aria-label="Toggle full width"
           >
             {file.fullWidth ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.9 }}
+            transition={{ type: 'spring', stiffness: 700, damping: 40 }}
             onClick={() => onUpdateMeta({ locked: !file.locked })}
-            className={`w-7 h-7 rounded-full inline-flex items-center justify-center transition-colors ${
+            className={`w-8 h-8 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center transition-colors ${
               file.locked
                 ? 'bg-[#B45309]/12 text-[#B45309] dark:text-[#F59E0B]'
                 : 'hover:bg-white dark:hover:bg-[#1A1F27] text-[#64748B]'
@@ -247,16 +261,18 @@ export const NotionPageHeader: React.FC<NotionPageHeaderProps> = ({
             aria-label="Toggle page lock"
           >
             {file.locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.9 }}
+            transition={{ type: 'spring', stiffness: 700, damping: 40 }}
             onClick={onDuplicate}
-            className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-white dark:hover:bg-[#1A1F27] text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#F1F5F9] transition-colors"
+            className="w-8 h-8 sm:w-7 sm:h-7 rounded-full inline-flex items-center justify-center hover:bg-white dark:hover:bg-[#1A1F27] text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#F1F5F9] transition-colors"
             title="Duplicate page"
             aria-label="Duplicate page"
           >
             <Copy className="w-3.5 h-3.5" />
-          </button>
+          </motion.button>
         </div>
       </div>
 

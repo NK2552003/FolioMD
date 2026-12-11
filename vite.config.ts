@@ -75,6 +75,7 @@ export default defineConfig(() => {
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
           'notification-badge.png',
+          'splash-logo.png',
         ],
         manifest: {
           id: '/',

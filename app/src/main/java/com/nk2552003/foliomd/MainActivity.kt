@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.view.ViewGroup
 import android.webkit.ValueCallback
@@ -122,10 +124,20 @@ class MainActivity : AppCompatActivity() {
     private var insetLeftDp = 0f
     private var insetRightDp = 0f
     private var isPageLoaded = false
+    private var splashReady = false
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val systemSplash = installSplashScreen()
+        systemSplash.setKeepOnScreenCondition { !splashReady }
+        systemSplash.setOnExitAnimationListener { splashViewProvider ->
+            splashViewProvider.view.animate()
+                .alpha(0f)
+                .setDuration(220L)
+                .withEndAction { splashViewProvider.remove() }
+                .start()
+        }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
@@ -191,6 +203,8 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
         captureIncomingIntent(intent, dispatchToJs = false)
 
+        // Failsafe release so single system splash never hangs
+        mainHandler.postDelayed({ splashReady = true }, 1400L)
         webView.loadUrl(APP_URL)
     }
 
@@ -240,11 +254,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun configureSystemBarsInitial() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        val nightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+        // Start with light-on-dark system bar icons so they stay crisp over the Obsidian splash screen;
+        // FolioMD web app immediately updates bar style to user's Light/Dark preference once loaded.
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.isAppearanceLightStatusBars = !nightMode
-        controller.isAppearanceLightNavigationBars = !nightMode
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
     }
 
     private fun setupInsetsListener(root: FrameLayout) {
@@ -347,6 +361,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 isPageLoaded = true
                 pushSafeAreaInsetsToWeb()
+                mainHandler.postDelayed({ splashReady = true }, 90L)
             }
         }
 

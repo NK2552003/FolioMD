@@ -66,3 +66,12 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </AppErrorBoundary>
 );
+
+const bootSplash = document.getElementById('folio-boot-splash');
+if (bootSplash) {
+  window.setTimeout(() => {
+    bootSplash.classList.add('folio-splash-hide');
+    window.setTimeout(() => bootSplash.remove(), 360);
+  }, 420);
+}
+
