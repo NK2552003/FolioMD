@@ -73,8 +73,8 @@ body:
     id: version
     attributes:
       label: Version / Release tag
-      description: Release version (e.g., v1.0.0) or commit SHA if running from source.
-      placeholder: v1.0.0
+      description: Release version (e.g., v1.3.0) or commit SHA if running from source.
+      placeholder: v1.3.0
 
   - type: input
     id: environment

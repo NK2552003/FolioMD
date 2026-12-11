@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v1.3.0] - 2026-12-11
+
+### Added
+
+- **Notion-Style Full-Content Preview Editing**: Upgraded `Live` and `Blocks` editing modes so full note content remains visible and directly editable inline without cramped clipping or truncated editors, with smooth auto-growing editors, rich inline blocks, and reliable synchronization back to standard `.md`.
+
+### Fixed
+
+- **Horizontally Scrollable & Readable Tables**: Fixed Markdown, Preview, Live Inline, and Notion database tables so wide tables scroll cleanly left-to-right inside responsive containers while keeping cell text readable and preventing page overflow.
+- **Android Play Protect & Release APK Packaging**: Switched automated Android CI builds from debuggable APKs to signed, non-debuggable Release APKs (`assembleRelease`), removed unused high-risk Android permissions (`READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `READ_MEDIA_*`, `SCHEDULE_EXACT_ALARM`, `USE_EXACT_ALARM`, `SYSTEM_ALERT_WINDOW`), and cleaned up unused server dependencies from `package.json`.
+- **Vault & Editor Reliability Loopholes**: Hardened vault state persistence, remote Markdown importing, note locking, and media upload validation to eliminate edge-case glitches and invalid file handling.
+
+### Security
+
+- Enforced HTTPS-only network security configuration on Android, hardened `MainActivity` WebView settings and incoming share/view intent validation, tightened `FolioMDNativePlugin` file and URL checks, and restricted rich media uploads to safe image, audio, video, and document MIME types.
+
 ## [v1.2.1] - 2026-12-08
 
 ### Fixed
@@ -88,7 +104,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added strict URL protocol sanitization (`http:`, `https:`, `mailto:`, `tel:`) across Markdown links, bookmarks, database URL cells, and rich media embeds, and escaped raw KaTeX fallback output with `trust: false`.
 - Removed `allow-same-origin` from untrusted embedded iframes and set `allowMixedContent: false` in `capacitor.config.ts`.
 
-[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.3.0...HEAD
+[v1.3.0]: https://github.com/NK2552003/FolioMD/compare/v1.2.1...v1.3.0
 [v1.2.1]: https://github.com/NK2552003/FolioMD/compare/v1.2.0...v1.2.1
 [v1.2.0]: https://github.com/NK2552003/FolioMD/compare/v1.1.1e1...v1.2.0
 [v1.1.1e1]: https://github.com/NK2552003/FolioMD/compare/v1.1.1...v1.1.1e1

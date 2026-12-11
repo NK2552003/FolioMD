@@ -211,7 +211,7 @@ export function getNativePlugin(): FolioMDNativePlugin | undefined {
 }
 
 export function getAppVersion(): string {
-  const ver = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0';
+  const ver = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.3.0';
   return ver.startsWith('v') ? ver : `v${ver}`;
 }
 

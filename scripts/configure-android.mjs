@@ -53,7 +53,7 @@ function readDynamicVersion() {
       // ignore
     }
   }
-  if (!versionName) versionName = '1.0.0';
+  if (!versionName) versionName = '1.3.0';
 
   const envCode = Number.parseInt(process.env.APP_VERSION_CODE || process.env.GITHUB_RUN_NUMBER || '', 10);
   let versionCode = Number.isFinite(envCode) && envCode > 0 ? envCode : 0;
@@ -1290,7 +1290,7 @@ public class FolioMDNativePlugin extends Plugin {
         try {
             PackageInfo info = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
             JSObject ret = new JSObject();
-            ret.put("versionName", info.versionName != null ? info.versionName : "1.0.0");
+            ret.put("versionName", info.versionName != null ? info.versionName : "1.3.0");
             ret.put(
                 "versionCode",
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? info.getLongVersionCode() : info.versionCode

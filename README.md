@@ -157,20 +157,20 @@ npm run dev
 ```bash
 # 1. Build the production web bundle
 npm run lint
-APP_VERSION="1.2.1" npm run build
+APP_VERSION="1.3.0" npm run build
 
 # 2. Add Capacitor Android platform (generated cleanly on demand; not committed)
 npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
 npx cap add android
 
 # 3. Generate native bridge, adaptive icons, 3-channel notifications & 10 home widgets
-APP_VERSION="1.2.1" node scripts/configure-android.mjs
+APP_VERSION="1.3.0" node scripts/configure-android.mjs
 npx cap sync android
 
 # 4. Compile the Android APK
 cd android
-./gradlew assembleDebug
-# Output: android/app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease
+# Output: android/app/build/outputs/apk/release/app-release.apk
 ```
 
 ---

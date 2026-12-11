@@ -31,7 +31,7 @@ function resolveDynamicAppVersion(): string {
   } catch {
     // ignore when repo has no tags yet
   }
-  return '1.0.0-dev';
+  return '1.3.0-dev';
 }
 
 function resolveDynamicRepoUrl(): string {
