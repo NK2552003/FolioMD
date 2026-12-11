@@ -1456,17 +1456,17 @@ export const NotionDatabaseView: React.FC<NotionDatabaseViewProps> = ({
                           </span>
                         </div>
                       )}
-                      <div className="overflow-x-auto no-scrollbar">
-                        <table className="w-full border-collapse text-left text-xs">
+                      <div className="table-scroll-container">
+                        <table className="folio-readable-table text-left text-xs">
                           <thead>
                             <tr className="bg-[#F8F9FA] dark:bg-[#13161B] border-b border-[#E2E8F0] dark:border-[#232832]">
-                              <th className="px-3.5 py-3 font-semibold text-[#0F172A] dark:text-[#F1F5F9] min-w-[240px]">
+                              <th className="px-3.5 py-3 font-semibold text-[#0F172A] dark:text-[#F1F5F9] min-w-[240px] whitespace-nowrap">
                                 Name
                               </th>
                               {activeDb.columns.map((col) => (
                                 <th
                                   key={col.id}
-                                  className="px-3 py-3 font-semibold text-[#475569] dark:text-[#94A3B8] whitespace-nowrap group"
+                                  className="px-3 py-3 font-semibold text-[#475569] dark:text-[#94A3B8] whitespace-nowrap group min-w-[130px]"
                                 >
                                   <div className="flex items-center justify-between gap-2">
                                     <span>{col.name}</span>

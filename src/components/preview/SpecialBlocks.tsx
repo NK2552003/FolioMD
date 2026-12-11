@@ -142,14 +142,15 @@ export const HtmlSandboxBlock: React.FC<{ code: string }> = React.memo(({ code }
   const [showSource, setShowSource] = useState(false);
 
   const srcDoc = useMemo(
-    () => `<!doctype html><html><head><meta charset="utf-8" /><style>body{margin:0;padding:12px;font-family:system-ui,sans-serif;}</style></head><body>${code}</body></html>`,
+    () =>
+      `<!doctype html><html><head><meta charset="utf-8" /><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; script-src 'unsafe-inline'; form-action 'none';" /><style>body{margin:0;padding:12px;font-family:system-ui,sans-serif;}</style></head><body>${code}</body></html>`,
     [code]
   );
 
   return (
     <div className="my-5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] overflow-hidden">
       <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#E2E8F0] dark:border-[#232832] text-xs text-[#475569] dark:text-[#94A3B8]">
-        <span className="font-mono font-medium">html-preview · sandbox</span>
+        <span className="font-mono font-medium">html-preview · isolated sandbox</span>
         <button
           type="button"
           onClick={() => setShowSource((v) => !v)}
@@ -166,6 +167,7 @@ export const HtmlSandboxBlock: React.FC<{ code: string }> = React.memo(({ code }
         <iframe
           title="HTML Preview Sandbox"
           sandbox="allow-scripts"
+          referrerPolicy="no-referrer"
           srcDoc={srcDoc}
           className="w-full min-h-[110px] bg-white border-0 block"
         />
@@ -174,13 +176,41 @@ export const HtmlSandboxBlock: React.FC<{ code: string }> = React.memo(({ code }
   );
 });
 
+function parseCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      cells.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
 export const CsvTableBlock: React.FC<{ code: string }> = React.memo(({ code }) => {
   const rows = useMemo(() => {
     return code
       .trim()
       .split(/\r?\n/)
       .filter((r) => r.trim().length > 0)
-      .map((row) => row.split(',').map((cell) => cell.trim().replace(/^"|"$/g, '')));
+      .map(parseCsvLine);
   }, [code]);
 
   if (rows.length === 0) return null;
@@ -192,12 +222,15 @@ export const CsvTableBlock: React.FC<{ code: string }> = React.memo(({ code }) =
         <span>csv · auto-table</span>
         <span className="tabular-nums">{body.length} rows</span>
       </div>
-      <div className="overflow-x-auto no-scrollbar">
-        <table className="w-full text-left border-collapse text-sm">
+      <div className="table-scroll-container">
+        <table className="folio-readable-table text-left border-collapse text-sm">
           <thead>
             <tr className="bg-[#F8F9FA] dark:bg-[#13161B] border-b border-[#E2E8F0] dark:border-[#232832]">
               {header.map((h, i) => (
-                <th key={i} className="px-3.5 py-2 font-semibold text-xs text-[#0F172A] dark:text-[#F1F5F9]">
+                <th
+                  key={i}
+                  className="px-4 py-2.5 font-semibold text-xs text-[#0F172A] dark:text-[#F1F5F9] whitespace-nowrap"
+                >
                   {h}
                 </th>
               ))}
@@ -209,12 +242,12 @@ export const CsvTableBlock: React.FC<{ code: string }> = React.memo(({ code }) =
                 key={ri}
                 className="border-b last:border-b-0 border-[#E2E8F0] dark:border-[#232832] hover:bg-[#F8F9FA] dark:hover:bg-[#13161B]"
               >
-                {r.map((cell, ci) => (
+                {header.map((_, ci) => (
                   <td
                     key={ci}
-                    className="px-3.5 py-2 text-[#0F172A] dark:text-[#E2E8F0] tabular-nums"
+                    className="px-4 py-2.5 text-[#0F172A] dark:text-[#E2E8F0] tabular-nums"
                   >
-                    {cell}
+                    {r[ci] ?? ''}
                   </td>
                 ))}
               </tr>

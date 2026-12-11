@@ -87,7 +87,7 @@ interface SettingsHubProps {
 const CREATOR_HANDLE = 'nk2552003';
 const ANDROID_PACKAGE_ID = 'com.nk2552003.foliomd';
 const CAPACITOR_APK_CMD =
-  'npm install && npm run build && npm install --no-save @capacitor/core @capacitor/cli @capacitor/android && npx cap add android && npm run android:configure && npx cap sync android && cd android && ./gradlew assembleDebug';
+  'npm install && npm run build && npm install --no-save @capacitor/core @capacitor/cli @capacitor/android && npx cap add android && npm run android:configure && npx cap sync android && cd android && ./gradlew assembleRelease';
 
 export const SettingsHub: React.FC<SettingsHubProps> = ({
   settings,

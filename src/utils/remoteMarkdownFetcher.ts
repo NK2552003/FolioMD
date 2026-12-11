@@ -1,4 +1,4 @@
-import { fetchTextUrlSafely, sanitizeExternalUrl } from './nativeBridge';
+import { fetchTextUrlSafely, isPrivateOrLocalHost, sanitizeExternalUrl } from './nativeBridge';
 
 export interface ResolvedRemoteMarkdown {
   originalUrl: string;
@@ -25,6 +25,7 @@ export function resolveRemoteMarkdownUrl(input: string): ResolvedRemoteMarkdown 
   }
 
   const host = parsed.hostname.toLowerCase();
+  if (isPrivateOrLocalHost(host)) return null;
   const pathname = parsed.pathname;
 
   // 1. GitHub blob URL: https://github.com/{owner}/{repo}/blob/{ref}/{path}.md
@@ -53,7 +54,11 @@ export function resolveRemoteMarkdownUrl(input: string): ResolvedRemoteMarkdown 
   }
 
   // 2. GitLab blob URL: https://gitlab.com/{group}/{repo}/-/blob/{ref}/{path}.md
-  if (host.includes('gitlab.') && pathname.includes('/-/blob/') && MD_EXT_RE.test(pathname)) {
+  if (
+    (host === 'gitlab.com' || host.endsWith('.gitlab.com')) &&
+    pathname.includes('/-/blob/') &&
+    MD_EXT_RE.test(pathname)
+  ) {
     const rawUrl = `${parsed.origin}${pathname.replace('/-/blob/', '/-/raw/')}`;
     const seg = pathname.split('/').pop() || 'Imported Note.md';
     return {

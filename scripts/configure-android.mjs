@@ -480,43 +480,32 @@ writeFileEnsureDir(
 `
 );
 
-// 3E. Write AndroidManifest.xml with full Android permissions, adjustResize keyboard handling,
-//     and native Open-With (.md/.txt) & Share-To intent filters
+// 3E. Write least-privilege AndroidManifest.xml (strictly minimal permissions, HTTPS-only network
+//     security config, no backup data leakage, adjustResize keyboard handling, Open-With & Share-To)
 const MANIFEST_XML = `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Network & Offline State -->
+    <!-- Network & Offline State (optional remote Markdown fetch & embeds) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Notifications (Android 13+ runtime permission) & Boot Restoration -->
+    <!-- Notifications (Android 13+ runtime permission) & Local Reminder Restoration -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- Pedometer / Accelerometer & Study Sessions -->
+    <!-- Optional Pedometer step counter (runtime-requested only when user enables Pedometer) -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
-    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-
-    <!-- Media, Camera & Attachment Imports -->
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
 
     <!-- Optional hardware features (keeps app installable on tablets & all devices) -->
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:hardwareAccelerated="true"
-        android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -566,14 +555,6 @@ const MANIFEST_XML = `<?xml version="1.0" encoding="utf-8"?>
 
         </activity>
 
-        <!-- Default monochrome notification icon & brand tint color -->
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@drawable/ic_stat_foliomd" />
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_color"
-            android:resource="@color/colorPrimary" />
-
 ${buildWidgetManifestReceivers()}
 
         <provider
@@ -591,14 +572,26 @@ ${buildWidgetManifestReceivers()}
 
 writeFileEnsureDir(path.join(appMainDir, 'AndroidManifest.xml'), MANIFEST_XML);
 
-// 3F. Ensure file_paths.xml allows sharing exported files from cache & downloads
+// 3E-2. Write HTTPS-only Network Security Config (blocks cleartext HTTP traffic at OS level)
+writeFileEnsureDir(
+  path.join(resDir, 'xml', 'network_security_config.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
+`
+);
+
+// 3F. Restrict file_paths.xml strictly to the dedicated cache/shared/ export directory
 writeFileEnsureDir(
   path.join(resDir, 'xml', 'file_paths.xml'),
   `<?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-path name="my_images" path="." />
-    <cache-path name="my_cache" path="." />
-    <files-path name="my_files" path="." />
+    <cache-path name="shared_exports" path="shared/" />
 </paths>
 `
 );
@@ -654,6 +647,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -723,15 +717,8 @@ public class FolioMDNativePlugin extends Plugin {
     }
 
     private String resolveStorageStatus() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // Native app internal storage is persistent and MediaStore.Downloads needs no runtime permission
-            return "granted";
-        }
-        Context ctx = getContext();
-        boolean granted =
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-            PackageManager.PERMISSION_GRANTED;
-        return granted ? "granted" : "prompt";
+        // Scoped internal storage & MediaStore.Downloads require zero dangerous storage permissions
+        return "granted";
     }
 
     private void onPermissionsResult(Map<String, Boolean> results) {
@@ -818,17 +805,10 @@ public class FolioMDNativePlugin extends Plugin {
 
     @PluginMethod
     public void requestStoragePermission(PluginCall call) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q || "granted".equals(resolveStorageStatus())) {
-            JSObject ret = new JSObject();
-            ret.put("status", "granted");
-            call.resolve(ret);
-            return;
-        }
-        pendingPermissionCall = call;
-        pendingPermissionKind = "storage";
-        permissionLauncher.launch(
-            new String[] { Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE }
-        );
+        // Scoped app storage & MediaStore.Downloads work without dangerous storage permissions
+        JSObject ret = new JSObject();
+        ret.put("status", "granted");
+        call.resolve(ret);
     }
 
     @PluginMethod
@@ -936,25 +916,95 @@ public class FolioMDNativePlugin extends Plugin {
         call.resolve(FolioMDWidgetStore.getWidgetSupport(getContext()));
     }
 
+    private static boolean isBlockedRemoteHost(String host) {
+        if (host == null || host.trim().isEmpty()) return true;
+        String lower = host.trim().toLowerCase();
+        if (
+            "localhost".equals(lower) ||
+            lower.endsWith(".localhost") ||
+            lower.endsWith(".local") ||
+            lower.endsWith(".internal")
+        ) {
+            return true;
+        }
+        try {
+            InetAddress[] addrs = InetAddress.getAllByName(lower);
+            if (addrs == null || addrs.length == 0) return true;
+            for (InetAddress addr : addrs) {
+                if (
+                    addr.isAnyLocalAddress() ||
+                    addr.isLoopbackAddress() ||
+                    addr.isLinkLocalAddress() ||
+                    addr.isSiteLocalAddress() ||
+                    addr.isMulticastAddress()
+                ) {
+                    return true;
+                }
+                byte[] b = addr.getAddress();
+                if (b != null && b.length == 4) {
+                    int b0 = b[0] & 0xFF;
+                    int b1 = b[1] & 0xFF;
+                    // Block 0.0.0.0/8, 100.64.0.0/10 (CGNAT), 169.254.0.0/16 (link-local/metadata)
+                    if (b0 == 0 || (b0 == 100 && b1 >= 64 && b1 <= 127) || (b0 == 169 && b1 == 254)) {
+                        return true;
+                    }
+                } else if (b != null && b.length == 16) {
+                    int b0 = b[0] & 0xFF;
+                    // Block IPv6 unique local fc00::/7
+                    if ((b0 & 0xFE) == 0xFC) return true;
+                }
+            }
+            return false;
+        } catch (Exception ex) {
+            return true;
+        }
+    }
+
     @PluginMethod
     public void fetchTextUrl(PluginCall call) {
         String urlStr = call.getString("url", "").trim();
-        if (!(urlStr.startsWith("https://") || urlStr.startsWith("http://"))) {
-            call.reject("Only http/https URLs are permitted");
+        if (!urlStr.startsWith("https://")) {
+            call.reject("Only secure https:// URLs are permitted");
             return;
         }
         new Thread(() -> {
             HttpURLConnection conn = null;
             try {
-                URL url = new URL(urlStr);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setInstanceFollowRedirects(true);
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(12000);
-                conn.setRequestProperty("User-Agent", "${appName}/Android");
-                conn.setRequestProperty("Accept", "text/plain, text/markdown, */*");
-                int status = conn.getResponseCode();
-                if (status >= 200 && status < 300) {
+                String currentUrl = urlStr;
+                int status = -1;
+                for (int hop = 0; hop <= 3; hop++) {
+                    URL url = new URL(currentUrl);
+                    if (!"https".equalsIgnoreCase(url.getProtocol()) || isBlockedRemoteHost(url.getHost())) {
+                        JSObject blocked = new JSObject();
+                        blocked.put("ok", false);
+                        blocked.put("error", "Blocked unsafe or private network URL");
+                        call.resolve(blocked);
+                        return;
+                    }
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setConnectTimeout(10000);
+                    conn.setReadTimeout(12000);
+                    conn.setRequestProperty("User-Agent", "${appName}/Android");
+                    conn.setRequestProperty("Accept", "text/plain, text/markdown, */*");
+                    status = conn.getResponseCode();
+                    if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                        String location = conn.getHeaderField("Location");
+                        conn.disconnect();
+                        conn = null;
+                        if (location == null || location.trim().isEmpty() || hop == 3) {
+                            JSObject redirErr = new JSObject();
+                            redirErr.put("ok", false);
+                            redirErr.put("error", "Too many or invalid redirects");
+                            call.resolve(redirErr);
+                            return;
+                        }
+                        currentUrl = new URL(url, location.trim()).toString();
+                        continue;
+                    }
+                    break;
+                }
+                if (conn != null && status >= 200 && status < 300) {
                     try (
                         InputStream is = conn.getInputStream();
                         BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))
@@ -1024,8 +1074,15 @@ public class FolioMDNativePlugin extends Plugin {
             return;
         }
 
-        String safeName = rawName.replaceAll("[\\\\\\\\/:*?\\"<>|]", "_").trim();
-        if (safeName.isEmpty()) safeName = "foliomd-export.txt";
+        String safeName = rawName
+            .replaceAll("[\\\\x00-\\\\x1f\\\\x7f\\\\\\\\/:*?\\"<>|]", "_")
+            .replaceAll("\\\\.+", ".")
+            .replaceAll("^\\\\.+", "")
+            .trim();
+        if (safeName.length() > 120) safeName = safeName.substring(0, 120);
+        if (safeName.isEmpty() || ".".equals(safeName) || "..".equals(safeName)) {
+            safeName = "foliomd-export.txt";
+        }
 
         try {
             byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
@@ -1052,14 +1109,16 @@ public class FolioMDNativePlugin extends Plugin {
                 resolver.update(uri, values, null, null);
                 savedPath = "Downloads/FolioMD/" + safeName;
             } else {
-                File dir = new File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "FolioMD"
-                );
-                if (!dir.exists() && !dir.mkdirs()) {
-                    dir = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                }
+                // App-scoped external downloads directory requires zero storage permissions on Android 9 and below
+                File dir = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                if (dir == null) dir = new File(getContext().getFilesDir(), "exports");
+                if (!dir.exists()) dir.mkdirs();
                 File outFile = new File(dir, safeName);
+                String dirCanon = dir.getCanonicalPath();
+                if (!outFile.getCanonicalPath().startsWith(dirCanon + File.separator)) {
+                    call.reject("Invalid export file path");
+                    return;
+                }
                 try (FileOutputStream fos = new FileOutputStream(outFile)) {
                     fos.write(bytes);
                 }
@@ -1069,7 +1128,19 @@ public class FolioMDNativePlugin extends Plugin {
             if (share) {
                 File shareDir = new File(getContext().getCacheDir(), "shared");
                 if (!shareDir.exists()) shareDir.mkdirs();
+                // Clean up older temporary shared exports before writing a new one
+                File[] existing = shareDir.listFiles();
+                if (existing != null && existing.length > 5) {
+                    for (File old : existing) {
+                        old.delete();
+                    }
+                }
                 File shareFile = new File(shareDir, safeName);
+                String shareCanon = shareDir.getCanonicalPath();
+                if (!shareFile.getCanonicalPath().startsWith(shareCanon + File.separator)) {
+                    call.reject("Invalid share file path");
+                    return;
+                }
                 try (FileOutputStream fos = new FileOutputStream(shareFile)) {
                     fos.write(bytes);
                 }
@@ -1096,12 +1167,17 @@ public class FolioMDNativePlugin extends Plugin {
 
     @PluginMethod
     public void printHtml(PluginCall call) {
-        String html = call.getString("html");
+        String rawHtml = call.getString("html");
         String title = call.getString("title", "${appName} Document");
-        if (html == null || html.isEmpty()) {
+        if (rawHtml == null || rawHtml.isEmpty()) {
             call.reject("Missing HTML document");
             return;
         }
+        // Defense-in-depth strip of active HTML tags before loading into offline print WebView
+        final String safeHtml = rawHtml
+            .replaceAll("(?is)<script[^>]*>.*?</script>", "")
+            .replaceAll("(?is)<(iframe|object|embed|applet|base)[^>]*>.*?</\\\\1>", "")
+            .replaceAll("(?is)<(script|iframe|object|embed|applet|base)[^>]*/>", "");
 
         getBridge().executeOnMainThread(() -> {
             Activity activity = getActivity();
@@ -1112,11 +1188,14 @@ public class FolioMDNativePlugin extends Plugin {
             WebView webView = new WebView(activity);
             webView.getSettings().setJavaScriptEnabled(false);
             webView.getSettings().setAllowFileAccess(false);
+            webView.getSettings().setAllowContentAccess(false);
+            webView.getSettings().setBlockNetworkLoads(true);
+            webView.getSettings().setGeolocationEnabled(false);
             webView.setWebViewClient(
                 new WebViewClient() {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                        return false;
+                        return true;
                     }
 
                     @Override
@@ -1134,7 +1213,7 @@ public class FolioMDNativePlugin extends Plugin {
                 }
             );
             activePrintWebView = webView;
-            webView.loadDataWithBaseURL("https://localhost/", html, "text/html", "UTF-8", null);
+            webView.loadDataWithBaseURL("https://localhost/", safeHtml, "text/html", "UTF-8", null);
 
             JSObject ret = new JSObject();
             ret.put("started", true);
@@ -1144,18 +1223,23 @@ public class FolioMDNativePlugin extends Plugin {
 
     @PluginMethod
     public void openExternalUrl(PluginCall call) {
-        String url = call.getString("url", "").trim();
-        if (
-            !(url.startsWith("https://") ||
-                url.startsWith("http://") ||
-                url.startsWith("mailto:") ||
-                url.startsWith("tel:"))
-        ) {
+        String url = call.getString("url", "").replaceAll("[\\\\x00-\\\\x1f\\\\x7f]", "").trim();
+        Uri parsed = Uri.parse(url);
+        String scheme = parsed.getScheme() != null ? parsed.getScheme().toLowerCase() : "";
+        boolean validScheme =
+            "https".equals(scheme) ||
+            "http".equals(scheme) ||
+            "mailto".equals(scheme) ||
+            "tel".equals(scheme);
+        boolean validHost =
+            !("https".equals(scheme) || "http".equals(scheme)) ||
+            (parsed.getHost() != null && !parsed.getHost().trim().isEmpty());
+        if (!validScheme || !validHost) {
             call.reject("Blocked unsupported URL scheme");
             return;
         }
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            Intent intent = new Intent(Intent.ACTION_VIEW, parsed);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(intent);
             call.resolve();
@@ -1220,12 +1304,13 @@ public class FolioMDNativePlugin extends Plugin {
 }
 `;
 
-// 3H. Write MainActivity.java (Registers FolioMDNativePlugin, EdgeToEdge, Hardware Back, Open-With/Share-To Intents)
+// 3H. Write MainActivity.java (Registers FolioMDNativePlugin, EdgeToEdge, Hardened WebView, Safe Intents)
 const MAIN_ACTIVITY_JAVA = `package ${appId};
 
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.view.View;
@@ -1239,6 +1324,7 @@ import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
 
@@ -1250,13 +1336,22 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
-        // Android WebView rendering & caching optimizations
+        // Hardened Android WebView settings (blocks file/content URI access, mixed content, geolocation)
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView wv = getBridge().getWebView();
             wv.setOverScrollMode(View.OVER_SCROLL_NEVER);
             WebSettings ws = wv.getSettings();
             ws.setDomStorageEnabled(true);
             ws.setCacheMode(WebSettings.LOAD_DEFAULT);
+            ws.setAllowFileAccess(false);
+            ws.setAllowContentAccess(false);
+            ws.setAllowFileAccessFromFileURLs(false);
+            ws.setAllowUniversalAccessFromFileURLs(false);
+            ws.setGeolocationEnabled(false);
+            ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ws.setSafeBrowsingEnabled(true);
+            }
         }
 
         // Route Android hardware & gesture Back press into the web app first
@@ -1300,13 +1395,18 @@ public class MainActivity extends BridgeActivity {
         if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
             Uri uri = intent.getData();
             if ("foliomd".equalsIgnoreCase(uri.getScheme())) {
-                String route = uri.getHost() != null ? uri.getHost() : "editor";
+                String rawRoute = uri.getHost() != null ? uri.getHost().toLowerCase() : "editor";
+                String route = rawRoute.matches("^[a-z0-9_-]{1,40}$") ? rawRoute : "editor";
                 String rawPath = uri.getPath() != null ? uri.getPath().replaceFirst("^/", "") : "";
+                String decodedParam = Uri.decode(rawPath);
+                if (decodedParam != null && decodedParam.length() > 256) {
+                    decodedParam = decodedParam.substring(0, 256);
+                }
                 payload = new JSObject();
                 payload.put("type", "deeplink");
                 payload.put("route", route);
-                payload.put("param", Uri.decode(rawPath));
-                payload.put("url", uri.toString());
+                payload.put("param", decodedParam != null ? decodedParam : "");
+                payload.put("url", "foliomd://" + route);
             } else {
                 String content = readTextFromUri(uri);
                 if (content != null) {
@@ -1332,9 +1432,12 @@ public class MainActivity extends BridgeActivity {
                     payload.put("content", fileContent);
                 }
             } else if (sharedText != null && !sharedText.trim().isEmpty()) {
+                if (sharedText.length() > 2_000_000) {
+                    sharedText = sharedText.substring(0, 2_000_000);
+                }
                 payload = new JSObject();
                 payload.put("type", "share");
-                payload.put("title", subject != null ? subject : "");
+                payload.put("title", subject != null ? subject.substring(0, Math.min(subject.length(), 160)) : "");
                 payload.put("content", sharedText);
             }
         }
@@ -1342,8 +1445,14 @@ public class MainActivity extends BridgeActivity {
         if (payload == null) return;
 
         if (dispatchImmediately && getBridge() != null && getBridge().getWebView() != null) {
+            // Safely quote & escape line/paragraph separators before passing into evaluateJavascript
+            final String quotedJson = JSONObject.quote(payload.toString())
+                .replace("\\u2028", "\\\\u2028")
+                .replace("\\u2029", "\\\\u2029");
             final String js =
-                "window.dispatchEvent(new CustomEvent('foliomd:intent', { detail: " + payload.toString() + " }));";
+                "try { window.dispatchEvent(new CustomEvent('foliomd:intent', { detail: JSON.parse(" +
+                quotedJson +
+                ") })); } catch (e) {}";
             runOnUiThread(() -> getBridge().getWebView().evaluateJavascript(js, null));
         } else {
             pendingIntentPayload = payload;
@@ -1364,10 +1473,24 @@ public class MainActivity extends BridgeActivity {
             String last = uri.getLastPathSegment();
             name = last != null && !last.trim().isEmpty() ? last : "Opened Note.md";
         }
-        return name;
+        name = name
+            .replaceAll("[\\\\x00-\\\\x1f\\\\x7f\\\\\\\\/:*?\\"<>|]", "_")
+            .replaceAll("\\\\.+", ".")
+            .replaceAll("^\\\\.+", "")
+            .trim();
+        if (name.length() > 120) name = name.substring(0, 120);
+        return name.isEmpty() ? "Opened Note.md" : name;
     }
 
     private String readTextFromUri(Uri uri) {
+        // Strictly allow content:// URIs only — blocks malicious apps passing file:// paths into app private data
+        if (uri == null || !"content".equalsIgnoreCase(uri.getScheme())) {
+            return null;
+        }
+        String authority = uri.getAuthority();
+        if (authority != null && authority.startsWith(getPackageName())) {
+            return null;
+        }
         try (InputStream is = getContentResolver().openInputStream(uri)) {
             if (is == null) return null;
             StringBuilder sb = new StringBuilder();
@@ -1394,15 +1517,44 @@ writeFileEnsureDir(path.join(javaPkgDir, 'MainActivity.java'), MAIN_ACTIVITY_JAV
 // 3H-2. Generate all 10 native Android home-screen widgets & 3-channel scheduled notification receiver
 generateAndroidWidgetsAndNotifications({ resDir, javaPkgDir, appId, appName });
 
-// 3I. Patch android/app/build.gradle dynamically with versionCode & versionName
+// 3I. Patch android/app/build.gradle dynamically with versionCode, versionName, and Release signing config
 const appGradlePath = path.join(androidDir, 'app', 'build.gradle');
 if (fs.existsSync(appGradlePath)) {
   let gradle = fs.readFileSync(appGradlePath, 'utf8');
   gradle = gradle
     .replace(/versionCode\s+\d+/, `versionCode ${versionCode}`)
     .replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+
+  // Ensure proper non-debuggable Release signing config (driven by CI/env secrets) so APKs never ship debuggable=true
+  if (!gradle.includes('ANDROID_KEYSTORE_PATH')) {
+    const signingBlock = `    signingConfigs {
+        release {
+            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (ksPath && file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+                keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: ""
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+    buildTypes {`;
+    gradle = gradle.replace(/buildTypes\s*\{/, signingBlock);
+  }
+  if (!gradle.includes('debuggable false')) {
+    gradle = gradle.replace(
+      /release\s*\{/,
+      `release {
+            debuggable false
+            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (ksPath && file(ksPath).exists()) {
+                signingConfig signingConfigs.release
+            }`
+    );
+  }
+
   fs.writeFileSync(appGradlePath, gradle);
-  console.log(`✓ Patched android/app/build.gradle (versionName=${versionName}, versionCode=${versionCode})`);
+  console.log(`✓ Patched android/app/build.gradle (versionName=${versionName}, versionCode=${versionCode}, release signing ready)`);
 }
 
-console.log('✓ Android native configuration complete (icons, splash, permissions, intents & native bridge)');
+console.log('✓ Android native configuration complete (hardened manifest, HTTPS-only config, icons, widgets & native bridge)');

@@ -535,20 +535,78 @@ export async function getAndroidWidgetSupport(): Promise<{
   }
 }
 
+const MAX_REMOTE_TEXT_BYTES = 2 * 1024 * 1024; // 2 MB cap for remote markdown fetches
+const REMOTE_FETCH_TIMEOUT_MS = 12_000;
+
+/**
+ * Checks whether a hostname resolves to localhost, loopback, link-local,
+ * or private internal network ranges so remote fetchers only reach public hosts.
+ */
+export function isPrivateOrLocalHost(hostname: string): boolean {
+  const host = (hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host === '0.0.0.0' ||
+    host === '::' ||
+    host === '::1' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.arpa')
+  ) {
+    return true;
+  }
+
+  // IPv4 literal check
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const [a, b, c, d] = ipv4.slice(1).map((n) => Number(n));
+    if ([a, b, c, d].some((n) => n < 0 || n > 255)) return true;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true; // link-local / cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    return false;
+  }
+
+  // IPv6 ULA / link-local / IPv4-mapped loopback or private
+  if (host.includes(':')) {
+    if (
+      host.startsWith('fc') ||
+      host.startsWith('fd') ||
+      host.startsWith('fe80') ||
+      host.startsWith('::ffff:')
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 /**
  * Fetches remote UTF-8 text (e.g. raw GitHub .md URLs).
- * Uses native Android HttpURLConnection first to avoid WebView CORS blocks,
- * with standard fetch() fallback on Web/PWA.
+ * Blocks local/private network targets, enforces a timeout and size cap,
+ * and uses native Android HTTP bridge when available with fetch() fallback.
  */
 export async function fetchTextUrlSafely(rawUrl: string): Promise<string | null> {
   const safe = sanitizeExternalUrl(rawUrl);
-  if (!safe || !/^https?:\/\//i.test(safe)) return null;
+  if (!safe || !/^https:\/\//i.test(safe)) return null;
+
+  try {
+    const parsed = new URL(safe);
+    if (isPrivateOrLocalHost(parsed.hostname)) return null;
+  } catch {
+    return null;
+  }
 
   const plugin = getNativePlugin();
   if (isNativeAndroid() && plugin?.fetchTextUrl) {
     try {
       const res = await plugin.fetchTextUrl({ url: safe });
-      if (res?.ok && typeof res.text === 'string') {
+      if (res?.ok && typeof res.text === 'string' && res.text.length <= MAX_REMOTE_TEXT_BYTES) {
         return res.text;
       }
     } catch {
@@ -556,34 +614,58 @@ export async function fetchTextUrlSafely(rawUrl: string): Promise<string | null>
     }
   }
 
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId =
+    controller && typeof window !== 'undefined'
+      ? window.setTimeout(() => controller.abort(), REMOTE_FETCH_TIMEOUT_MS)
+      : null;
+
   try {
     const resp = await fetch(safe, {
       headers: { Accept: 'text/plain, text/markdown, */*' },
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal: controller?.signal,
     });
     if (!resp.ok) return null;
+    const lenHeader = Number(resp.headers.get('content-length') || '0');
+    if (Number.isFinite(lenHeader) && lenHeader > MAX_REMOTE_TEXT_BYTES) return null;
     const text = await resp.text();
-    return text.length > 0 ? text : null;
+    if (text.length === 0 || text.length > MAX_REMOTE_TEXT_BYTES) return null;
+    return text;
   } catch {
     return null;
+  } finally {
+    if (timeoutId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(timeoutId);
+    }
   }
 }
 
 /**
- * Strict URL sanitizer blocking `javascript:`, `data:`, and `vbscript:` injection.
+ * Strict URL sanitizer allowing only safe http(s), mailto, tel, or in-page anchor URLs.
+ * Rejects control characters, protocol-relative URLs, relative paths, and script/data schemes.
  */
 export function sanitizeExternalUrl(raw: string): string | null {
   const trimmed = (raw || '').trim();
-  if (!trimmed) return null;
+  if (!trimmed || trimmed.length > 4096) return null;
+  // Reject ASCII control characters (prevents whitespace/newline obfuscated schemes)
+  if (/[\u0000-\u001F\u007F]/.test(trimmed)) return null;
   if (trimmed.startsWith('#')) return trimmed;
+  // Reject protocol-relative URLs (e.g. //example.com) and bare relative paths (/foo)
+  if (trimmed.startsWith('//') || trimmed.startsWith('/')) return null;
 
-  // Allow bare domains like "example.com" -> "https://example.com"
+  const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
   const candidate =
-    !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) && /^[\w.-]+\.[a-zA-Z]{2,}(\/|$)/.test(trimmed)
+    !hasScheme && /^[\w.-]+\.[a-zA-Z]{2,}(\/|\?|#|$)/.test(trimmed)
       ? `https://${trimmed}`
-      : trimmed;
+      : hasScheme
+        ? trimmed
+        : null;
+  if (!candidate) return null;
 
   try {
-    const parsed = new URL(candidate, typeof window !== 'undefined' ? window.location.origin : 'https://localhost');
+    const parsed = new URL(candidate);
     if (
       parsed.protocol === 'http:' ||
       parsed.protocol === 'https:' ||
@@ -596,6 +678,114 @@ export function sanitizeExternalUrl(raw: string): string | null {
     return null;
   }
   return null;
+}
+
+/**
+ * Validates media sources (images, audio, video) and resolves vault `foliomd-media://` keys safely.
+ * Blocks `javascript:`, `data:text/html`, `data:image/svg+xml`, and non-media schemes.
+ */
+export function sanitizeMediaUrl(
+  raw: string,
+  mediaAssets?: Record<string, { dataUrl: string }>
+): string | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed || trimmed.length > 2_500_000) return null;
+  if (/[\u0000-\u001F\u007F]/.test(trimmed)) return null;
+
+  if (trimmed.startsWith('foliomd-media://')) {
+    const id = trimmed.slice('foliomd-media://'.length);
+    if (!id || !mediaAssets || !Object.prototype.hasOwnProperty.call(mediaAssets, id)) {
+      return null;
+    }
+    const assetDataUrl = mediaAssets[id]?.dataUrl || '';
+    return sanitizeMediaUrl(assetDataUrl);
+  }
+
+  // Allow safe raster/media data URLs (explicitly disallow SVG and HTML)
+  if (/^data:/i.test(trimmed)) {
+    if (
+      /^data:(image\/(png|jpe?g|webp|gif|avif|bmp|x-icon)|audio\/(mpeg|mp3|ogg|wav|webm|mp4|aac)|video\/(mp4|webm|ogg));base64,[A-Za-z0-9+/=\s]+$/i.test(
+        trimmed
+      )
+    ) {
+      return trimmed;
+    }
+    return null;
+  }
+
+  const safeHttp = sanitizeExternalUrl(trimmed);
+  if (safeHttp && /^https?:\/\//i.test(safeHttp)) {
+    return safeHttp;
+  }
+  return null;
+}
+
+/**
+ * Strips executable markup, event handlers, and unsafe links from generated SVG strings
+ * (e.g. Mermaid diagrams) before rendering or downloading.
+ */
+export function sanitizeSvgMarkup(rawSvg: string): string {
+  const trimmed = (rawSvg || '').trim();
+  if (!trimmed) return '';
+
+  if (typeof DOMParser !== 'undefined' && typeof XMLSerializer !== 'undefined') {
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(trimmed, 'image/svg+xml');
+      const root = doc.documentElement;
+      if (root && root.nodeName.toLowerCase() === 'svg') {
+        const forbiddenTags = ['script', 'iframe', 'object', 'embed', 'applet', 'meta', 'link', 'base'];
+        for (const tag of forbiddenTags) {
+          doc.querySelectorAll(tag).forEach((el) => el.remove());
+        }
+        doc.querySelectorAll('*').forEach((el) => {
+          for (const attr of Array.from(el.attributes)) {
+            const name = attr.name.toLowerCase();
+            const val = attr.value.trim();
+            if (name.startsWith('on')) {
+              el.removeAttribute(attr.name);
+              continue;
+            }
+            if (name === 'href' || name === 'xlink:href' || name === 'src' || name === 'action') {
+              const compact = val.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+              if (
+                compact.startsWith('javascript:') ||
+                compact.startsWith('vbscript:') ||
+                compact.startsWith('data:text/html')
+              ) {
+                el.removeAttribute(attr.name);
+              }
+            }
+            if (name === 'style' && /expression\s*\(|javascript:|url\(\s*['"]?\s*javascript:/i.test(val)) {
+              el.removeAttribute(attr.name);
+            }
+          }
+        });
+        return new XMLSerializer().serializeToString(root);
+      }
+    } catch {
+      // Fall through to conservative regex cleanup
+    }
+  }
+
+  return trimmed
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|xlink:href)\s*=\s*["']\s*(javascript|vbscript):[^"']*["']/gi, '');
+}
+
+/**
+ * Sanitizes archive entry paths so exported ZIP files never contain path traversal segments.
+ */
+export function sanitizeZipEntryPath(rawPath: string, fallback = 'file.md'): string {
+  const normalized = (rawPath || '')
+    .replace(/\\/g, '/')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .split('/')
+    .map((seg) => seg.trim().replace(/[<>:"|?*]/g, '_'))
+    .filter((seg) => seg.length > 0 && seg !== '.' && seg !== '..');
+
+  return normalized.length > 0 ? normalized.join('/') : fallback;
 }
 
 export async function openSafeExternalUrl(raw: string): Promise<boolean> {

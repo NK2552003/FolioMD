@@ -30,6 +30,7 @@ import {
   SyncedBlockWidget,
 } from '../preview/NotionRichBlocks';
 import { CustomCheckbox } from '../ui/FormControls';
+import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { NotionPageHeader } from './NotionPageHeader';
 
 export type NotionBlockType =
@@ -741,10 +742,10 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                 }`}
               >
                 {block.type === 'h1' && (
-                  <input
+                  <AutoGrowTextarea
                     value={block.text}
                     readOnly={file.locked}
-                    onChange={(e) => updateBlock(block.id, { text: e.target.value })}
+                    onChange={(e) => updateBlock(block.id, { text: e.target.value.replace(/\n/g, ' ') })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -752,15 +753,15 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                       }
                     }}
                     placeholder="Heading 1..."
-                    className="w-full bg-transparent font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC] outline-none"
+                    className="w-full block bg-transparent font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC] outline-none leading-tight"
                   />
                 )}
 
                 {block.type === 'h2' && (
-                  <input
+                  <AutoGrowTextarea
                     value={block.text}
                     readOnly={file.locked}
-                    onChange={(e) => updateBlock(block.id, { text: e.target.value })}
+                    onChange={(e) => updateBlock(block.id, { text: e.target.value.replace(/\n/g, ' ') })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -768,15 +769,15 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                       }
                     }}
                     placeholder="Heading 2..."
-                    className="w-full bg-transparent font-display text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC] outline-none"
+                    className="w-full block bg-transparent font-display text-xl sm:text-2xl font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC] outline-none leading-snug"
                   />
                 )}
 
                 {block.type === 'h3' && (
-                  <input
+                  <AutoGrowTextarea
                     value={block.text}
                     readOnly={file.locked}
-                    onChange={(e) => updateBlock(block.id, { text: e.target.value })}
+                    onChange={(e) => updateBlock(block.id, { text: e.target.value.replace(/\n/g, ' ') })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -784,7 +785,7 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                       }
                     }}
                     placeholder="Heading 3..."
-                    className="w-full bg-transparent font-display text-lg font-semibold text-[#0F172A] dark:text-[#F8FAFC] outline-none"
+                    className="w-full block bg-transparent font-display text-lg font-semibold text-[#0F172A] dark:text-[#F8FAFC] outline-none leading-snug"
                   />
                 )}
 
@@ -795,10 +796,10 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                       onChange={(checked) => updateBlock(block.id, { checked })}
                       ariaLabel="Toggle task"
                     />
-                    <input
+                    <AutoGrowTextarea
                       value={block.text}
                       readOnly={file.locked}
-                      onChange={(e) => updateBlock(block.id, { text: e.target.value })}
+                      onChange={(e) => updateBlock(block.id, { text: e.target.value.replace(/\n/g, ' ') })}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
@@ -809,7 +810,7 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                         }
                       }}
                       placeholder="To-do item..."
-                      className={`flex-1 bg-transparent text-sm outline-none ${
+                      className={`flex-1 bg-transparent text-sm leading-6 outline-none ${
                         block.checked
                           ? 'line-through text-[#64748B]'
                           : 'text-[#0F172A] dark:text-[#E2E8F0]'
@@ -821,10 +822,10 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                 {block.type === 'bullet' && (
                   <div className="flex items-start gap-2 py-0.5">
                     <span className="text-[#1D4ED8] dark:text-[#60A5FA] font-bold leading-6">•</span>
-                    <input
+                    <AutoGrowTextarea
                       value={block.text}
                       readOnly={file.locked}
-                      onChange={(e) => updateBlock(block.id, { text: e.target.value })}
+                      onChange={(e) => updateBlock(block.id, { text: e.target.value.replace(/\n/g, ' ') })}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
@@ -848,10 +849,10 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                     <span className="text-xs font-mono font-semibold text-[#64748B] leading-6 tabular-nums">
                       {listNum}.
                     </span>
-                    <input
+                    <AutoGrowTextarea
                       value={block.text}
                       readOnly={file.locked}
-                      onChange={(e) => updateBlock(block.id, { text: e.target.value })}
+                      onChange={(e) => updateBlock(block.id, { text: e.target.value.replace(/\n/g, ' ') })}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
@@ -870,13 +871,12 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
 
                 {block.type === 'quote' && (
                   <div className="border-l-[3px] border-[#1D4ED8] dark:border-[#3B82F6] pl-3.5 py-1">
-                    <textarea
+                    <AutoGrowTextarea
                       value={block.text}
                       readOnly={file.locked}
-                      rows={Math.max(1, block.text.split('\n').length)}
                       onChange={(e) => updateBlock(block.id, { text: e.target.value })}
                       placeholder="Quote..."
-                      className="w-full bg-transparent text-sm italic text-[#475569] dark:text-[#CBD5E1] outline-none resize-none leading-relaxed"
+                      className="w-full bg-transparent text-sm italic text-[#475569] dark:text-[#CBD5E1] outline-none leading-relaxed"
                     />
                   </div>
                 )}
@@ -889,13 +889,13 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                       onChange={(e) => updateBlock(block.id, { meta: e.target.value })}
                       className="w-full bg-transparent text-xs font-bold text-[#1D4ED8] dark:text-[#60A5FA] outline-none"
                     />
-                    <textarea
+                    <AutoGrowTextarea
                       value={block.text}
                       readOnly={file.locked}
-                      rows={Math.max(2, block.text.split('\n').length)}
+                      minRows={2}
                       onChange={(e) => updateBlock(block.id, { text: e.target.value })}
                       placeholder="Callout body..."
-                      className="w-full bg-transparent text-sm text-[#0F172A] dark:text-[#E2E8F0] outline-none resize-none leading-relaxed"
+                      className="w-full bg-transparent text-sm text-[#0F172A] dark:text-[#E2E8F0] outline-none leading-relaxed"
                     />
                   </div>
                 )}
@@ -926,13 +926,13 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                     </div>
                     {openToggles[block.id] && (
                       <div className="p-3 border-t border-[#E2E8F0] dark:border-[#232832] bg-white dark:bg-[#0B0D10]">
-                        <textarea
+                        <AutoGrowTextarea
                           value={block.text}
                           readOnly={file.locked}
-                          rows={Math.max(2, block.text.split('\n').length)}
+                          minRows={2}
                           onChange={(e) => updateBlock(block.id, { text: e.target.value })}
                           placeholder="Hidden toggle content..."
-                          className="w-full bg-transparent text-sm outline-none resize-none leading-relaxed"
+                          className="w-full bg-transparent text-sm outline-none leading-relaxed"
                         />
                       </div>
                     )}
@@ -950,12 +950,12 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                         className="bg-transparent text-[11px] font-mono text-[#64748B] outline-none"
                       />
                     </div>
-                    <textarea
+                    <AutoGrowTextarea
                       value={block.text}
                       readOnly={file.locked}
-                      rows={Math.max(3, block.text.split('\n').length)}
+                      minRows={3}
                       onChange={(e) => updateBlock(block.id, { text: e.target.value })}
-                      className="w-full p-3 bg-white dark:bg-[#0B0D10] font-mono text-xs leading-relaxed outline-none resize-y"
+                      className="w-full p-3 bg-white dark:bg-[#0B0D10] font-mono text-xs leading-relaxed outline-none"
                     />
                   </div>
                 )}
@@ -1105,10 +1105,9 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                 )}
 
                 {(block.type === 'paragraph' || block.type === 'raw') && (
-                  <textarea
+                  <AutoGrowTextarea
                     value={block.text}
                     readOnly={file.locked}
-                    rows={Math.max(1, block.text.split('\n').length)}
                     onChange={(e) => updateBlock(block.id, { text: e.target.value })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey && block.type === 'paragraph') {
@@ -1120,7 +1119,7 @@ export const NotionBlockEditor: React.FC<NotionBlockEditorProps> = ({
                       }
                     }}
                     placeholder="Type text, [[wikilinks]], @today, or tap ⋮⋮ to turn into another block..."
-                    className={`w-full bg-transparent outline-none resize-none leading-relaxed text-[#0F172A] dark:text-[#E2E8F0] ${
+                    className={`w-full bg-transparent outline-none leading-relaxed text-[#0F172A] dark:text-[#E2E8F0] ${
                       block.type === 'raw' ? 'font-mono text-xs p-2 rounded-lg bg-[#F8F9FA] dark:bg-[#13161B]' : 'text-sm'
                     }`}
                   />

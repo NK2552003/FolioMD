@@ -128,7 +128,7 @@ export function parseFrontmatter(content: string): {
     if (idx === -1) continue;
     const key = line.slice(0, idx).trim();
     const val = line.slice(idx + 1).trim();
-    if (!key) continue;
+    if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
 
     if (val.startsWith('[') && val.endsWith(']')) {
       fm[key] = val
@@ -516,4 +516,52 @@ export function buildVaultIndex(files: VaultFile[]): VaultIndex {
     graphNodes: Array.from(nodeMap.values()),
     graphEdges: edges,
   };
+}
+
+/**
+ * Splits a Markdown table row into cell strings while respecting escaped pipes (`\|`)
+ * and inline code spans (`` `a | b` ``) so pipes inside code or math do not shatter columns.
+ */
+export function splitMarkdownTableRow(row: string): string[] {
+  let trimmed = row.trim();
+  if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith('|') && !trimmed.endsWith('\\|')) {
+    trimmed = trimmed.slice(0, -1);
+  }
+
+  const cells: string[] = [];
+  let cur = '';
+  let inCode = false;
+  let codeTicks = 0;
+
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === '\\' && trimmed[i + 1] === '|' && !inCode) {
+      cur += '|';
+      i++;
+      continue;
+    }
+    if (ch === '`') {
+      let run = 1;
+      while (trimmed[i + run] === '`') run++;
+      if (!inCode) {
+        inCode = true;
+        codeTicks = run;
+      } else if (run === codeTicks) {
+        inCode = false;
+        codeTicks = 0;
+      }
+      cur += '`'.repeat(run);
+      i += run - 1;
+      continue;
+    }
+    if (ch === '|' && !inCode) {
+      cells.push(cur.trim());
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  cells.push(cur.trim());
+  return cells;
 }

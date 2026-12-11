@@ -36,7 +36,7 @@ import type {
 import { formatAiChatAsAppendBlock, formatAiChatAsMarkdown } from '../utils/aiChatDetector';
 import { buildVaultIndex, detectFileMeta, stripExtension } from '../utils/autoDetect';
 import { compressImageToMediaAsset } from '../utils/imageCompress';
-import { getAppVersion, saveBlobFile, syncSystemAppearance } from '../utils/nativeBridge';
+import { getAppVersion, sanitizeZipEntryPath, saveBlobFile, syncSystemAppearance } from '../utils/nativeBridge';
 
 const STORAGE_KEY = 'foliomd_vault_v2';
 
@@ -165,6 +165,15 @@ function loadInitialState(): PersistedState {
     if (!parsed.settings && parsed.theme) {
       mergedSettings.themePreference = parsed.theme;
     }
+    const stripUnsafeKeys = <T,>(obj: unknown): Record<string, T> => {
+      const out: Record<string, T> = {};
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
+      for (const [k, v] of Object.entries(obj as Record<string, T>)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+        out[k] = v;
+      }
+      return out;
+    };
     return {
       ...defaults,
       ...parsed,
@@ -172,7 +181,7 @@ function loadInitialState(): PersistedState {
       databases: Array.isArray(parsed.databases) ? parsed.databases : defaults.databases,
       syncedBlocks:
         parsed.syncedBlocks && typeof parsed.syncedBlocks === 'object'
-          ? parsed.syncedBlocks
+          ? stripUnsafeKeys<SyncedBlock>(parsed.syncedBlocks)
           : defaults.syncedBlocks,
       activeFileId,
       openTabIds:
@@ -183,8 +192,9 @@ function loadInitialState(): PersistedState {
         Array.isArray(parsed.recentFileIds) && parsed.recentFileIds.length > 0
           ? parsed.recentFileIds.filter((id) => activeNonTrashed.some((f) => f.id === id))
           : defaults.recentFileIds,
-      versions: parsed.versions || defaults.versions,
-      mediaAssets: parsed.mediaAssets || {},
+      versions: parsed.versions ? stripUnsafeKeys<NoteVersion[]>(parsed.versions) : defaults.versions,
+      mediaAssets: parsed.mediaAssets ? stripUnsafeKeys<MediaAsset>(parsed.mediaAssets) : {},
+      cardReviews: parsed.cardReviews ? stripUnsafeKeys<FlashcardReviewState>(parsed.cardReviews) : {},
       pedometerDays:
         Array.isArray(parsed.pedometerDays) && parsed.pedometerDays.length > 0
           ? parsed.pedometerDays
@@ -440,6 +450,7 @@ export function useVaultStore() {
   const updateFileContent = useCallback((fileId: string, content: string) => {
     setState((prev) => {
       const target = prev.files.find((f) => f.id === fileId);
+      if (!target || target.locked) return prev;
       let nextVersions = prev.versions;
 
       // Auto-snapshot if enabled and >140 chars changed since last snapshot
@@ -513,7 +524,7 @@ export function useVaultStore() {
         const list = prev.versions[fileId] || [];
         const targetVer = list.find((v) => v.id === versionId);
         const currentFile = prev.files.find((f) => f.id === fileId);
-        if (!targetVer || !currentFile) return prev;
+        if (!targetVer || !currentFile || currentFile.locked) return prev;
 
         // Preserve current content as backup before restoring
         const backupSnap: NoteVersion = {
@@ -1021,7 +1032,7 @@ export function useVaultStore() {
     setState((prev) => ({
       ...prev,
       files: prev.files.map((f) => {
-        if (f.id !== fileId) return f;
+        if (f.id !== fileId || f.locked) return f;
         const lines = f.content.split(/\r?\n/);
         if (lineIndex < 0 || lineIndex >= lines.length) return f;
         const line = lines[lineIndex];
@@ -1037,7 +1048,7 @@ export function useVaultStore() {
 
   const importDeviceFiles = useCallback(
     async (fileList: FileList | File[]) => {
-      const filesArr = Array.from(fileList);
+      const filesArr = Array.from(fileList).slice(0, 50);
       if (filesArr.length === 0) return;
 
       const createdFolders: VaultFolder[] = [];
@@ -1048,7 +1059,11 @@ export function useVaultStore() {
 
       for (const rawFile of filesArr) {
         if (rawFile.size > 3 * 1024 * 1024) continue;
-        if (/\.(png|jpe?g|gif|webp|pdf|mp4|mp3|zip|exe|bin|woff2?)$/i.test(rawFile.name)) {
+        if (
+          /\.(png|jpe?g|gif|webp|svg|pdf|mp4|mp3|zip|apk|exe|dll|so|dex|jar|class|bin|msi|bat|cmd|ps1|sh|html?|woff2?)$/i.test(
+            rawFile.name
+          )
+        ) {
           continue;
         }
         try {
@@ -1056,28 +1071,41 @@ export function useVaultStore() {
           const relPath = (rawFile as File & { webkitRelativePath?: string }).webkitRelativePath || '';
           let folderId: string | null = null;
           if (relPath.includes('/')) {
-            const topFolderName = relPath.split('/')[0];
-            const key = topFolderName.toLowerCase();
-            if (folderMap.has(key)) {
-              folderId = folderMap.get(key)!;
-            } else {
-              const newFo: VaultFolder = {
-                id: `folder-imp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                name: topFolderName,
-                parentId: null,
-                expanded: true,
-                createdAt: Date.now(),
-              };
-              createdFolders.push(newFo);
-              folderMap.set(key, newFo.id);
-              folderId = newFo.id;
+            const topFolderName = relPath
+              .split('/')[0]
+              .replace(/[\u0000-\u001F\u007F\\/:*?"<>|]/g, '_')
+              .replace(/^\.+/, '')
+              .trim()
+              .slice(0, 64);
+            if (topFolderName && topFolderName !== '.' && topFolderName !== '..') {
+              const key = topFolderName.toLowerCase();
+              if (folderMap.has(key)) {
+                folderId = folderMap.get(key)!;
+              } else {
+                const newFo: VaultFolder = {
+                  id: `folder-imp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                  name: topFolderName,
+                  parentId: null,
+                  expanded: true,
+                  createdAt: Date.now(),
+                };
+                createdFolders.push(newFo);
+                folderMap.set(key, newFo.id);
+                folderId = newFo.id;
+              }
             }
           }
 
-          const meta = detectFileMeta(rawFile.name, text);
+          const safeFileName =
+            rawFile.name
+              .replace(/[\u0000-\u001F\u007F\\/:*?"<>|]/g, '_')
+              .replace(/^\.+/, '')
+              .trim()
+              .slice(0, 120) || 'Imported Note.md';
+          const meta = detectFileMeta(safeFileName, text);
           imported.push({
             id: `imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            name: rawFile.name,
+            name: safeFileName,
             folderId,
             extension: meta.extension,
             detectedType: meta.detectedType,
@@ -1134,10 +1162,14 @@ export function useVaultStore() {
       const usedPaths = new Set<string>();
       for (const f of activeFiles) {
         const folderName = f.folderId ? folderLookup.get(f.folderId) : null;
-        let path = folderName ? `${folderName}/${f.name}` : f.name;
+        const rawPath = folderName ? `${folderName}/${f.name}` : f.name;
+        const cleanBase = sanitizeZipEntryPath(rawPath, `${f.id}.md`);
+        let path = cleanBase;
         let suffix = 1;
         while (usedPaths.has(path)) {
-          path = folderName ? `${folderName}/${suffix}-${f.name}` : `${suffix}-${f.name}`;
+          const parts = cleanBase.split('/');
+          const leaf = parts.pop() || `${f.id}.md`;
+          path = parts.length > 0 ? `${parts.join('/')}/${suffix}-${leaf}` : `${suffix}-${leaf}`;
           suffix++;
         }
         usedPaths.add(path);
@@ -1148,7 +1180,11 @@ export function useVaultStore() {
         const commaIdx = asset.dataUrl.indexOf(',');
         if (commaIdx !== -1) {
           const base64 = asset.dataUrl.slice(commaIdx + 1);
-          let name = asset.name || `${asset.id}.bin`;
+          const safeLeaf =
+            sanitizeZipEntryPath(asset.name || `${asset.id}.bin`, `${asset.id}.bin`)
+              .split('/')
+              .pop() || `${asset.id}.bin`;
+          let name = safeLeaf;
           if (usedAttachments.has(name)) name = `${asset.id}-${name}`;
           usedAttachments.add(name);
           zip.file(`attachments/${name}`, base64, { base64: true });
@@ -1224,21 +1260,51 @@ export function useVaultStore() {
     [showToast]
   );
 
-  // Rich Media Attachments (PDF, Audio, Video stored offline in mediaAssets)
+  // Rich Media Attachments (PDF, Audio, Video, safe raster images stored offline in mediaAssets)
   const addRichMediaAttachment = useCallback(
     async (file: File): Promise<MediaAsset | null> => {
+      const allowedMime = new Set([
+        'application/pdf',
+        'audio/mpeg',
+        'audio/mp3',
+        'audio/mp4',
+        'audio/ogg',
+        'audio/wav',
+        'audio/webm',
+        'audio/aac',
+        'audio/x-m4a',
+        'video/mp4',
+        'video/webm',
+        'video/ogg',
+        'image/png',
+        'image/jpeg',
+        'image/webp',
+        'image/gif',
+        'image/avif',
+      ]);
+      const normalizedType = (file.type || '').toLowerCase();
+      if (!allowedMime.has(normalizedType)) {
+        showToast('Only PDF, audio, video, and standard raster images can be embedded');
+        return null;
+      }
       if (file.size > 2.5 * 1024 * 1024) {
         showToast('Media file must be under 2.5 MB for reliable offline storage');
         return null;
       }
+      const safeName =
+        (file.name || `media-${Date.now()}`)
+          .replace(/[\u0000-\u001F\u007F\\/:*?"<>|]/g, '_')
+          .replace(/^\.+/, '')
+          .trim()
+          .slice(0, 120) || `media-${Date.now()}`;
       return new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = () => {
           const dataUrl = String(reader.result || '');
           const asset: MediaAsset = {
             id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            name: file.name,
-            mimeType: file.type || 'application/octet-stream',
+            name: safeName,
+            mimeType: normalizedType,
             dataUrl,
             width: 0,
             height: 0,
@@ -1249,7 +1315,7 @@ export function useVaultStore() {
             ...prev,
             mediaAssets: { ...prev.mediaAssets, [asset.id]: asset },
           }));
-          showToast(`Embedded ${file.name}`);
+          showToast(`Embedded ${safeName}`);
           resolve(asset);
         };
         reader.onerror = () => resolve(null);
@@ -1285,8 +1351,11 @@ export function useVaultStore() {
 
   const appendAiChatToActiveNote = useCallback(
     (chat: DetectedAiChat) => {
-      if (!activeFile) {
+      if (!activeFile || activeFile.locked) {
         saveAiChatAsNote(chat);
+        if (activeFile?.locked) {
+          showToast('Active note is locked — saved chat as a new note in AI Captures');
+        }
         return;
       }
       const block = formatAiChatAsAppendBlock(chat);

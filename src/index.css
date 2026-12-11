@@ -334,6 +334,75 @@ html.pad-relaxed {
   height: 0;
 }
 
+/* Readable left-to-right scrollable tables (overrides global hidden horizontal scrollbar & anywhere wrapping) */
+.table-scroll-container {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #CBD5E1 transparent;
+}
+.dark .table-scroll-container {
+  scrollbar-color: #334155 transparent;
+}
+.table-scroll-container::-webkit-scrollbar {
+  width: 6px;
+  height: 7px;
+  display: block;
+}
+.table-scroll-container::-webkit-scrollbar:horizontal {
+  height: 7px;
+  display: block;
+}
+.table-scroll-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+.table-scroll-container::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+.table-scroll-container::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+.dark .table-scroll-container::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+.dark .table-scroll-container::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+.folio-readable-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.folio-readable-table th {
+  white-space: nowrap;
+  min-width: 96px;
+  vertical-align: middle;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.folio-readable-table td {
+  min-width: 110px;
+  max-width: 320px;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  vertical-align: top;
+  line-height: 1.55;
+}
+.folio-readable-table td code {
+  white-space: nowrap;
+}
+
 /* Crisp flat syntax highlighting (Light Ink & Paper) */
 .hljs {
   color: #0F172A;

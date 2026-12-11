@@ -1,6 +1,6 @@
 import type { MediaAsset, VaultFile } from '../types/vault';
 import { stripExtension } from './autoDetect';
-import { getNativePlugin, isNativeAndroid, saveBlobFile } from './nativeBridge';
+import { getNativePlugin, isNativeAndroid, sanitizeZipEntryPath, saveBlobFile } from './nativeBridge';
 
 export type ExportPaperSize = 'A4' | 'letter';
 export type ExportThemeMode = 'light' | 'dark';
@@ -101,6 +101,33 @@ function prepareCleanExportHtml(sourceEl: HTMLElement): string {
       input.setAttribute('checked', 'checked');
     } else {
       input.removeAttribute('checked');
+    }
+  });
+
+  // Strip executable / embedded active elements before serializing standalone HTML
+  clone.querySelectorAll('script, iframe, object, embed, applet, base, meta').forEach((el) => {
+    el.remove();
+  });
+
+  // Remove inline event handlers and unsafe javascript:/vbscript:/data:text/html URLs
+  clone.querySelectorAll('*').forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      if (name.startsWith('on')) {
+        el.removeAttribute(attr.name);
+        continue;
+      }
+      if (name === 'href' || name === 'src' || name === 'xlink:href' || name === 'action' || name === 'formaction') {
+        const compact = attr.value.replace(/[\u0000-\u0020]+/g, '').toLowerCase();
+        if (
+          compact.startsWith('javascript:') ||
+          compact.startsWith('vbscript:') ||
+          compact.startsWith('data:text/html') ||
+          compact.startsWith('data:image/svg+xml')
+        ) {
+          el.removeAttribute(attr.name);
+        }
+      }
     }
   });
 
@@ -260,7 +287,7 @@ export function buildStandaloneHtmlDocument(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(options.title)} — FolioMD</title>
   ${headLinks}
-  <style>${inlineCss}</style>
+  <style>${inlineCss.replace(/<\/style/gi, '<\\/style')}</style>
   <style>${printRules}</style>
 </head>
 <body class="${isDark ? 'dark bg-[#0B0D10] text-[#F1F5F9]' : 'light-scope bg-white text-[#0F172A]'}">
@@ -422,11 +449,12 @@ export async function exportNoteBundleZip(
   const zip = new JSZip();
   const safeBase = stripExtension(file.name).replace(/[^\w\s.-]/g, '').trim() || 'note';
 
-  zip.file(file.name, file.content);
+  const safeFileName = sanitizeZipEntryPath(file.name, `${safeBase}.md`);
+  zip.file(safeFileName, file.content);
 
   if (sourceEl) {
     const htmlDoc = buildStandaloneHtmlDocument(sourceEl, options);
-    zip.file(`${safeBase}-rendered.html`, htmlDoc);
+    zip.file(sanitizeZipEntryPath(`${safeBase}-rendered.html`, 'note-rendered.html'), htmlDoc);
   }
 
   // Extract referenced foliomd-media:// assets
@@ -441,11 +469,13 @@ export async function exportNoteBundleZip(
     const attachDir = zip.folder('attachments');
     const usedNames = new Set<string>();
     matchedIds.forEach((id) => {
+      if (!Object.prototype.hasOwnProperty.call(mediaAssets, id)) return;
       const asset = mediaAssets[id];
       if (!asset || !attachDir) return;
       const base64 = asset.dataUrl.split(',')[1];
       if (base64) {
-        let name = asset.name || `${id}.bin`;
+        const cleanAssetName = sanitizeZipEntryPath(asset.name || `${id}.bin`, `${id}.bin`).split('/').pop() || `${id}.bin`;
+        let name = cleanAssetName;
         if (usedNames.has(name)) name = `${id}-${name}`;
         usedNames.add(name);
         attachDir.file(name, base64, { base64: true });

@@ -215,6 +215,15 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   const [readProgress, setReadProgress] = useState(0);
 
   useEffect(() => {
+    sourceUndoRef.current = [];
+    sourceRedoRef.current = [];
+    setSlashOpen(false);
+    setWikilinkOpen(false);
+    setMentionOpen(false);
+    setHasSelection(false);
+  }, [file.id]);
+
+  useEffect(() => {
     if (!showInspector) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setShowInspector(false);
@@ -385,6 +394,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   };
 
   const handleSourceUndo = () => {
+    if (file.locked) return;
     const prev = sourceUndoRef.current.pop();
     if (prev === undefined) return;
     sourceRedoRef.current.push(file.content);
@@ -392,6 +402,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   };
 
   const handleSourceRedo = () => {
+    if (file.locked) return;
     const next = sourceRedoRef.current.pop();
     if (next === undefined) return;
     sourceUndoRef.current.push(file.content);
@@ -399,6 +410,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   };
 
   const insertAtCursor = (snippet: string, wrapBefore?: string, wrapAfter?: string) => {
+    if (file.locked) return;
     if (viewMode === 'live' && liveEditorRef.current) {
       if (wrapBefore !== undefined) {
         liveEditorRef.current.applyInlineFormat(wrapBefore, wrapAfter ?? wrapBefore, snippet);
@@ -433,6 +445,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   };
 
   const replaceTriggerAndInsert = (trigger: string, insertion: string) => {
+    if (file.locked) return;
     const el = textareaRef.current;
     if (!el) return;
     const cursor = el.selectionStart;
@@ -442,6 +455,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
       insertAtCursor(insertion);
       return;
     }
+    pushSourceUndo(file.content);
     const next = file.content.slice(0, idx) + insertion + file.content.slice(cursor);
     onChangeContent(next);
     setSlashOpen(false);
@@ -455,6 +469,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   };
 
   const handleTextareaChange = (val: string) => {
+    if (file.locked) return;
     pushSourceUndo(file.content);
     onChangeContent(val);
     const el = textareaRef.current;
@@ -557,6 +572,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   };
 
   const handleTextareaPaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (file.locked) return;
     const items = Array.from(e.clipboardData?.items || []);
     const imgFiles: File[] = [];
     for (const item of items) {
@@ -574,6 +590,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
   const handleTextareaDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDraggingImage(false);
+    if (file.locked) return;
     const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.type.startsWith('image/'));
     if (files.length > 0) {
       await handleAttachAndInsertImages(files);
@@ -1385,9 +1402,13 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
                 theme={theme}
                 readerPrefs={readerPrefs}
                 mediaAssets={mediaAssets}
+                databases={databases}
+                syncedBlocks={syncedBlocks}
                 onChangeContent={onChangeContent}
                 onSelectFile={onSelectFile}
                 onWikilinkClick={onWikilinkClick}
+                onTagClick={onTagClick}
+                onCitationClick={onCitationClick}
                 onCreateSubPage={onCreateSubPage}
                 onUpdatePageMeta={onUpdatePageMeta}
                 onAddPageProperty={onAddPageProperty}
@@ -1397,6 +1418,11 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
                 onDuplicate={onDuplicate}
                 onOpenExplorer={onOpenExplorer}
                 onOpenInsertDrawer={() => setInsertDrawerOpen(true)}
+                onUpdateSyncedBlock={onUpdateSyncedBlock}
+                onCreateSyncedBlock={onCreateSyncedBlock}
+                onUpdateDatabaseCell={onUpdateDatabaseCell}
+                onAddDatabaseRowSimple={onAddDatabaseRowSimple}
+                onOpenDatabases={onOpenDatabases}
                 onActiveContextChange={setActiveContextText}
                 onImportRemoteMarkdownUrl={onImportRemoteMarkdownUrl}
               />
@@ -1449,6 +1475,12 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = React.memo(({
         {/* Preview / Reader Pane with Reading Progress Hairline */}
         {(viewMode === 'read' || viewMode === 'split') && (
           <div
+            onDoubleClick={(e) => {
+              if (viewMode !== 'read' || file.locked) return;
+              const target = e.target as HTMLElement | null;
+              if (target?.closest('button, a, input, textarea, select, pre, code')) return;
+              onChangeViewMode('live');
+            }}
             onScroll={(e) => {
               const el = e.currentTarget;
               const maxScroll = el.scrollHeight - el.clientHeight;

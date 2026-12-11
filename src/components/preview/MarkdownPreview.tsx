@@ -22,13 +22,19 @@ import type {
   VaultFile,
   VaultFolder,
 } from '../../types/vault';
-import { parseFrontmatter, slugifyHeading, stripExtension } from '../../utils/autoDetect';
+import {
+  parseFrontmatter,
+  slugifyHeading,
+  splitMarkdownTableRow,
+  stripExtension,
+} from '../../utils/autoDetect';
 import { resolveRemoteMarkdownUrl } from '../../utils/remoteMarkdownFetcher';
 import {
   isNativeAndroid,
   openSafeExternalUrl,
   registerBackHandler,
   sanitizeExternalUrl,
+  sanitizeMediaUrl,
 } from '../../utils/nativeBridge';
 import { NotionPageHeader } from '../editor/NotionPageHeader';
 import { MathPlotBlock } from './MathPlotBlock';
@@ -255,9 +261,11 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(({
     const trimmed = ref.trim();
     if (trimmed.startsWith('foliomd-media://')) {
       const id = trimmed.slice('foliomd-media://'.length);
-      return mediaAssets[id];
+      return id && Object.prototype.hasOwnProperty.call(mediaAssets, id)
+        ? mediaAssets[id]
+        : undefined;
     }
-    if (mediaAssets[trimmed]) return mediaAssets[trimmed];
+    if (Object.prototype.hasOwnProperty.call(mediaAssets, trimmed)) return mediaAssets[trimmed];
     const lower = trimmed.toLowerCase();
     return Object.values(mediaAssets).find(
       (a) => a.name.toLowerCase() === lower || stripExtension(a.name).toLowerCase() === lower
@@ -508,15 +516,8 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(({
         i + 1 < rawLines.length &&
         /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(rawLines[i + 1].trim())
       ) {
-        const splitRow = (r: string) =>
-          r
-            .trim()
-            .replace(/^\||\|$/g, '')
-            .split('|')
-            .map((c) => c.trim());
-
-        const headers = splitRow(line);
-        const aligns = splitRow(rawLines[i + 1]).map((seg) => {
+        const headers = splitMarkdownTableRow(line);
+        const aligns = splitMarkdownTableRow(rawLines[i + 1]).map((seg) => {
           if (seg.startsWith(':') && seg.endsWith(':')) return 'center' as const;
           if (seg.endsWith(':')) return 'right' as const;
           return 'left' as const;
@@ -524,7 +525,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(({
         const rows: string[][] = [];
         i += 2;
         while (i < rawLines.length && rawLines[i].trim().includes('|') && rawLines[i].trim() !== '') {
-          rows.push(splitRow(rawLines[i]));
+          rows.push(splitMarkdownTableRow(rawLines[i]));
           i++;
         }
         parsed.push({ type: 'table', headers, aligns, rows });
@@ -625,7 +626,8 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(({
   }
 
   // Inline tokenizer supporting multiple chained [[Note]], @remind(...), @date(...), @today, @tomorrow, @[Page], bare https:// URLs, and relative [text](file.md) links
-  const renderInline = (text: string, keyPrefix: string): React.ReactNode[] => {
+  const renderInline = (text: string, keyPrefix: string, depth = 0): React.ReactNode[] => {
+    if (depth > 6) return [text];
     const tokens: React.ReactNode[] = [];
     const regex =
       /(\$\$[^$\n]+\$\$|\$[^$\n]+\$|`[^`\n]+`|!?\[\[[^\]]+\]\]|\[@([a-zA-Z0-9_-]+)\]|\[\^([^\]]+)\]|!\[([^\]]*)\]\(([^)]+)\)|\[([^\]]+)\]\(([^)]+)\)|<kbd>([^<]+)<\/kbd>|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|\*([^*\n]+)\*|~~([^~]+)~~|==([^=]+)==|\^([^\s^]+)\^|~([^\s~]+)~|:([a-z0-9_]+):|@due\((\d{4}-\d{2}-\d{2})\)|@remind\((\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?(?:\s*\|\s*([^)]+))?\)|@date\((\d{4}-\d{2}-\d{2})\)|@\[(?!\!)([^\]]+)\]|@(today|tomorrow)\b|(?<=^|\s)#([a-zA-Z][a-zA-Z0-9/_-]{1,28})\b|(https?:\/\/[^\s<>()]+))/g;
@@ -732,18 +734,24 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(({
         const isVaultMedia = rawSrc.startsWith('foliomd-media://');
         const asset = isVaultMedia ? resolveMediaAsset(rawSrc) : undefined;
 
-        if (isVaultMedia && !asset) {
+        const finalSrc = asset
+          ? sanitizeMediaUrl(asset.dataUrl)
+          : sanitizeMediaUrl(rawSrc, mediaAssets);
+        if (!finalSrc) {
           tokens.push(
             <span
               key={k}
               className="my-2.5 flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-dashed border-[#CBD5E1] dark:border-[#333B48] bg-[#F8F9FA] dark:bg-[#13161B] text-xs text-[#64748B]"
             >
               <ImageOff className="w-3.5 h-3.5 shrink-0" />
-              <span>Attachment unavailable ({altText || rawSrc.replace('foliomd-media://', '')})</span>
+              <span>
+                {isVaultMedia
+                  ? `Attachment unavailable (${altText || rawSrc.replace('foliomd-media://', '')})`
+                  : `Blocked or invalid image source (${altText || 'Image'})`}
+              </span>
             </span>
           );
         } else {
-          const finalSrc = asset ? asset.dataUrl : rawSrc;
           const caption = altText || asset?.name || 'Attached Image';
           const meta = asset ? `${asset.width}×${asset.height} · ${Math.max(1, Math.round(asset.sizeBytes / 1024))} KB` : undefined;
           tokens.push(
@@ -843,19 +851,19 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(({
       } else if (match[9]) {
         tokens.push(
           <strong key={k} className="font-bold italic">
-            {renderInline(match[9], k)}
+            {renderInline(match[9], k, depth + 1)}
           </strong>
         );
       } else if (match[10]) {
         tokens.push(
           <strong key={k} className="font-semibold text-[#0F172A] dark:text-white">
-            {renderInline(match[10], k)}
+            {renderInline(match[10], k, depth + 1)}
           </strong>
         );
       } else if (match[11]) {
         tokens.push(
           <em key={k} className="italic">
-            {renderInline(match[11], k)}
+            {renderInline(match[11], k, depth + 1)}
           </em>
         );
       } else if (match[12]) {
@@ -878,7 +886,12 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(({
       } else if (match[15]) {
         tokens.push(<sub key={k}>{match[15]}</sub>);
       } else if (match[16]) {
-        tokens.push(<span key={k}>{EMOJI_MAP[match[16]] || full}</span>);
+        const emojiKey = match[16];
+        tokens.push(
+          <span key={k}>
+            {Object.prototype.hasOwnProperty.call(EMOJI_MAP, emojiKey) ? EMOJI_MAP[emojiKey] : full}
+          </span>
+        );
       } else if (match[17]) {
         tokens.push(
           <span
@@ -1094,8 +1107,12 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(({
               <SyncedBlockWidget
                 key={bIdx}
                 syncId={block.syncId}
-                syncedBlock={syncedBlocks[block.syncId]}
-                onUpdateSyncedBlock={onUpdateSyncedBlock}
+                syncedBlock={
+                  Object.prototype.hasOwnProperty.call(syncedBlocks, block.syncId)
+                    ? syncedBlocks[block.syncId]
+                    : undefined
+                }
+                onUpdateSyncedBlock={file.locked ? undefined : onUpdateSyncedBlock}
               />
             );
 
@@ -1105,8 +1122,8 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(({
                 key={bIdx}
                 databaseId={block.dbId}
                 databases={databases}
-                onUpdateCell={onUpdateDatabaseCell}
-                onAddRow={onAddDatabaseRowSimple}
+                onUpdateCell={file.locked ? undefined : onUpdateDatabaseCell}
+                onAddRow={file.locked ? undefined : onAddDatabaseRowSimple}
                 onOpenDatabases={onOpenDatabases}
               />
             );
@@ -1456,41 +1473,43 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(({
             return (
               <div
                 key={bIdx}
-                className="my-5 overflow-x-auto no-scrollbar rounded-2xl border border-[#E2E8F0] dark:border-[#232832]"
+                className="my-5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-white dark:bg-[#0B0D10] overflow-hidden"
               >
-                <table className="w-full border-collapse text-sm">
-                  <thead>
-                    <tr className="bg-[#F8F9FA] dark:bg-[#13161B] border-b border-[#E2E8F0] dark:border-[#232832]">
-                      {block.headers.map((h, hi) => (
-                        <th
-                          key={hi}
-                          style={{ textAlign: block.aligns[hi] || 'left' }}
-                          className="px-3.5 py-2.5 text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]"
-                        >
-                          {renderInline(h, `th-${bIdx}-${hi}`)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {block.rows.map((r, ri) => (
-                      <tr
-                        key={ri}
-                        className="border-b last:border-b-0 border-[#E2E8F0] dark:border-[#232832]"
-                      >
-                        {r.map((cell, ci) => (
-                          <td
-                            key={ci}
-                            style={{ textAlign: block.aligns[ci] || 'left' }}
-                            className="px-3.5 py-2.5 tabular-nums text-[#0F172A] dark:text-[#E2E8F0]"
+                <div className="table-scroll-container">
+                  <table className="folio-readable-table text-sm">
+                    <thead>
+                      <tr className="bg-[#F8F9FA] dark:bg-[#13161B] border-b border-[#E2E8F0] dark:border-[#232832]">
+                        {block.headers.map((h, hi) => (
+                          <th
+                            key={hi}
+                            style={{ textAlign: block.aligns[hi] || 'left' }}
+                            className="px-4 py-2.5 text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9] whitespace-nowrap"
                           >
-                            {renderInline(cell, `td-${bIdx}-${ri}-${ci}`)}
-                          </td>
+                            {renderInline(h, `th-${bIdx}-${hi}`)}
+                          </th>
                         ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {block.rows.map((r, ri) => (
+                        <tr
+                          key={ri}
+                          className="border-b last:border-b-0 border-[#E2E8F0] dark:border-[#232832] hover:bg-[#F8F9FA]/70 dark:hover:bg-[#13161B]/60 transition-colors"
+                        >
+                          {block.headers.map((_, ci) => (
+                            <td
+                              key={ci}
+                              style={{ textAlign: block.aligns[ci] || 'left' }}
+                              className="px-4 py-2.5 tabular-nums text-[#0F172A] dark:text-[#E2E8F0]"
+                            >
+                              {renderInline(r[ci] ?? '', `td-${bIdx}-${ri}-${ci}`)}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             );
 

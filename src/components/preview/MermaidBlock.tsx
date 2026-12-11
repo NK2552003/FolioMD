@@ -1,9 +1,16 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Check, Copy, Download, Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { copyTextSafely, registerBackHandler, saveBlobFile } from '../../utils/nativeBridge';
+import {
+  copyTextSafely,
+  registerBackHandler,
+  sanitizeSvgMarkup,
+  saveBlobFile,
+} from '../../utils/nativeBridge';
 
 type MermaidModule = typeof import('mermaid').default;
 let mermaidPromise: Promise<MermaidModule> | null = null;
+let mermaidRenderQueue: Promise<unknown> = Promise.resolve();
+
 function loadMermaid(): Promise<MermaidModule> {
   if (!mermaidPromise) {
     mermaidPromise = import('mermaid').then((m) => m.default);
@@ -34,7 +41,8 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = React.memo(({ code, the
 
   useEffect(() => {
     let cancelled = false;
-    async function renderDiagram() {
+    const job = async () => {
+      if (cancelled) return;
       try {
         const mermaid = await loadMermaid();
         if (cancelled) return;
@@ -68,7 +76,7 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = React.memo(({ code, the
         const renderId = `mmd-${uniqueId}-${Date.now()}`;
         const result = await mermaid.render(renderId, code.trim());
         if (!cancelled) {
-          setSvg(result.svg);
+          setSvg(sanitizeSvgMarkup(result.svg));
           setError(null);
         }
       } catch (err) {
@@ -76,8 +84,8 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = React.memo(({ code, the
           setError(err instanceof Error ? err.message : 'Diagram syntax error');
         }
       }
-    }
-    renderDiagram();
+    };
+    mermaidRenderQueue = mermaidRenderQueue.then(job, job);
     return () => {
       cancelled = true;
     };

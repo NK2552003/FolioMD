@@ -17,7 +17,7 @@ export function resolveCellValue(
 ): string {
   if (col.type === 'relation') {
     const targetDb = allDatabases.find((d) => d.id === col.relationDatabaseId);
-    const ids = (row.cells[col.id] || '')
+    const ids = getOwnCell(row.cells, col.id)
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
@@ -33,7 +33,7 @@ export function resolveCellValue(
     if (!relCol || !relCol.relationDatabaseId) return '—';
     const targetDb = allDatabases.find((d) => d.id === relCol.relationDatabaseId);
     if (!targetDb) return '—';
-    const relatedIds = (row.cells[relCol.id] || '')
+    const relatedIds = getOwnCell(row.cells, relCol.id)
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
@@ -47,7 +47,7 @@ export function resolveCellValue(
     const values = relatedRows.map((r) =>
       col.rollupTargetColumnId === '__title__' || !col.rollupTargetColumnId
         ? r.title
-        : r.cells[col.rollupTargetColumnId] || ''
+        : getOwnCell(r.cells, col.rollupTargetColumnId)
     );
     if (agg === 'list') return values.filter(Boolean).join(', ') || '—';
 
@@ -63,7 +63,7 @@ export function resolveCellValue(
     return evaluateNotionFormula(col.formulaExpression || '', row, db, allDatabases);
   }
 
-  return row.cells[col.id] ?? '';
+  return getOwnCell(row.cells, col.id);
 }
 
 /**
@@ -74,6 +74,14 @@ export function resolveCellValue(
  * - Helper functions: round(x), ceil(x), floor(x), abs(x), max(a,b), min(a,b), len(s), upper(s), lower(s), concat(a,b,...), if(cond, yes, no)
  * - Comparisons inside if(): ==, !=, >=, <=, >, <
  */
+const MAX_FORMULA_LEN = 1500;
+const MAX_FORMULA_DEPTH = 48;
+
+function getOwnCell(cells: Record<string, string> | undefined, key: string): string {
+  if (!cells || !key || !Object.prototype.hasOwnProperty.call(cells, key)) return '';
+  return cells[key] ?? '';
+}
+
 export function evaluateNotionFormula(
   expression: string,
   row: DatabaseRow,
@@ -82,6 +90,7 @@ export function evaluateNotionFormula(
 ): string {
   const expr = expression.trim();
   if (!expr) return '—';
+  if (expr.length > MAX_FORMULA_LEN) return 'Err';
 
   try {
     // Substitute {Property Name} tokens
@@ -106,7 +115,7 @@ export function evaluateNotionFormula(
       return JSON.stringify(val);
     });
 
-    const result = evalNode(substituted);
+    const result = evalNode(substituted, 0);
     if (result === null || result === undefined) return '—';
     if (typeof result === 'number') {
       if (!Number.isFinite(result)) return '—';
@@ -152,13 +161,14 @@ function splitTopLevelArgs(argStr: string): string[] {
   return args;
 }
 
-function evalNode(raw: string): string | number | boolean {
+function evalNode(raw: string, depth: number): string | number | boolean {
+  if (depth > MAX_FORMULA_DEPTH) throw new Error('Formula nesting too deep');
   const s = raw.trim();
   if (!s) return '';
 
   // Strip enclosing parentheses if they wrap the entire expression (respecting quotes)
   if (s.startsWith('(') && s.endsWith(')')) {
-    let depth = 0;
+    let parenDepth = 0;
     let wrapsAll = true;
     let inQ = false;
     let qC = '';
@@ -173,14 +183,14 @@ function evalNode(raw: string): string | number | boolean {
         qC = c;
         continue;
       }
-      if (c === '(') depth++;
-      else if (c === ')') depth--;
-      if (depth === 0) {
+      if (c === '(') parenDepth++;
+      else if (c === ')') parenDepth--;
+      if (parenDepth === 0) {
         wrapsAll = false;
         break;
       }
     }
-    if (wrapsAll) return evalNode(s.slice(1, -1));
+    if (wrapsAll) return evalNode(s.slice(1, -1), depth + 1);
   }
 
   // String literal
@@ -207,7 +217,7 @@ function evalNode(raw: string): string | number | boolean {
   if (fnMatch) {
     // Ensure closing paren matches the opening paren of fnMatch
     const openIdx = s.indexOf('(');
-    let depth = 0;
+    let parenDepth = 0;
     let matchesEnd = true;
     let inQ = false;
     let qC = '';
@@ -220,10 +230,10 @@ function evalNode(raw: string): string | number | boolean {
       if (c === '"' || c === "'") {
         inQ = true;
         qC = c;
-      } else if (c === '(') depth++;
+      } else if (c === '(') parenDepth++;
       else if (c === ')') {
-        depth--;
-        if (depth === 0) {
+        parenDepth--;
+        if (parenDepth === 0) {
           matchesEnd = false;
           break;
         }
@@ -233,10 +243,10 @@ function evalNode(raw: string): string | number | boolean {
       const fn = fnMatch[1].toLowerCase();
       const args = splitTopLevelArgs(fnMatch[2]);
       if (fn === 'if' && args.length >= 3) {
-        const cond = evalNode(args[0]);
-        return cond ? evalNode(args[1]) : evalNode(args[2]);
+        const cond = evalNode(args[0], depth + 1);
+        return cond ? evalNode(args[1], depth + 1) : evalNode(args[2], depth + 1);
       }
-      const vals = args.map((a) => evalNode(a));
+      const vals = args.map((a) => evalNode(a, depth + 1));
       const nums = vals.map((v) => Number(v) || 0);
       switch (fn) {
         case 'round':
@@ -248,9 +258,9 @@ function evalNode(raw: string): string | number | boolean {
         case 'abs':
           return Math.abs(nums[0] || 0);
         case 'max':
-          return Math.max(...nums);
+          return nums.length ? Math.max(...nums) : 0;
         case 'min':
-          return Math.min(...nums);
+          return nums.length ? Math.min(...nums) : 0;
         case 'len':
           return String(vals[0] ?? '').length;
         case 'upper':
@@ -271,7 +281,7 @@ function evalNode(raw: string): string | number | boolean {
   ];
 
   for (const ops of opGroups) {
-    let depth = 0;
+    let parenDepth = 0;
     let inQuotes = false;
     let qChar = '';
     for (let i = s.length - 1; i >= 0; i--) {
@@ -285,9 +295,9 @@ function evalNode(raw: string): string | number | boolean {
         qChar = ch;
         continue;
       }
-      if (ch === ')') depth++;
-      else if (ch === '(') depth--;
-      if (depth !== 0) continue;
+      if (ch === ')') parenDepth++;
+      else if (ch === '(') parenDepth--;
+      if (parenDepth !== 0) continue;
 
       for (const op of ops) {
         if (i - op.length + 1 > 0 && s.slice(i - op.length + 1, i + 1) === op) {
@@ -296,8 +306,8 @@ function evalNode(raw: string): string | number | boolean {
           if (!leftRaw || !rightRaw) continue;
           // Skip unary +/- immediately following another operator (e.g. `10 + -5`)
           if ((op === '+' || op === '-') && /[+\-*/=<>!]$/.test(leftRaw)) continue;
-          const L = evalNode(leftRaw);
-          const R = evalNode(rightRaw);
+          const L = evalNode(leftRaw, depth + 1);
+          const R = evalNode(rightRaw, depth + 1);
           switch (op) {
             case '==':
               return String(L).toLowerCase() === String(R).toLowerCase();
@@ -325,6 +335,16 @@ function evalNode(raw: string): string | number | boolean {
         }
       }
     }
+  }
+
+  // Unary minus on parenthesized/sub-expressions (e.g. `-(1 + 2)` or `--5`)
+  if (s.startsWith('-')) {
+    const inner = evalNode(s.slice(1), depth + 1);
+    return -Number(inner);
+  }
+  if (s.startsWith('+')) {
+    const inner = evalNode(s.slice(1), depth + 1);
+    return Number(inner);
   }
 
   return s;

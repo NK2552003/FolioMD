@@ -69,20 +69,63 @@ jobs:
           node scripts/configure-android.mjs
           npx cap sync android
 
-      - name: Build Debug Android APK with Gradle
+      - name: Prepare Android Release Signing Keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KS_PATH="${{ github.workspace }}/android-release.jks"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$KS_PATH"
+              echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASS"
+              echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=${KEY_PASS:-$KEYSTORE_PASS}"
+            } >> "$GITHUB_ENV"
+            echo "✓ Using persistent repository release keystore."
+          else
+            # Generate a proper non-debug release signing certificate (never ship android:debuggable=true)
+            GEN_PASS="$(openssl rand -hex 24)"
+            echo "::add-mask::$GEN_PASS"
+            keytool -genkeypair \
+              -keystore "$KS_PATH" \
+              -storetype PKCS12 \
+              -alias foliomd-release \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$GEN_PASS" -keypass "$GEN_PASS" \
+              -dname "CN=FolioMD, O=FolioMD Open Source, C=US"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$KS_PATH"
+              echo "ANDROID_KEYSTORE_PASSWORD=$GEN_PASS"
+              echo "ANDROID_KEY_ALIAS=foliomd-release"
+              echo "ANDROID_KEY_PASSWORD=$GEN_PASS"
+            } >> "$GITHUB_ENV"
+            echo "::notice::Built signed Release APK with ephemeral keystore. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD repository secrets for seamless in-place updates."
+          fi
+
+      - name: Build Signed Release Android APK with Gradle
         working-directory: android
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
-      - name: Prepare versioned APK & SHA-256 checksum
+      - name: Clean up temporary signing keystore
+        if: always()
+        run: rm -f "${{ github.workspace }}/android-release.jks"
+
+      - name: Prepare versioned Release APK & SHA-256 checksum
         env:
           APP_NAME: ${{ steps.release.outputs.app_name }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
           APK_FILE="${APP_NAME}-${RELEASE_TAG}-android.apk"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_FILE"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK_FILE"
           sha256sum "$APK_FILE" > SHA256SUMS.txt
           echo "apk_file=$APK_FILE" >> "$GITHUB_OUTPUT"
         id: package

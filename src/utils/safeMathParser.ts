@@ -145,30 +145,47 @@ function tokenize(expr: string): Token[] | null {
 
 type EvalNode = (x: number) => number;
 
+const MAX_MATH_EXPR_LEN = 2000;
+const MAX_PARSE_DEPTH = 64;
+
 export function compileSafeMathExpression(expr: string): ((x: number) => number) | null {
+  if (!expr || expr.length > MAX_MATH_EXPR_LEN) return null;
   const tokens = tokenize(expr);
   if (!tokens || tokens.length === 0) return null;
 
   let pos = 0;
+  let depth = 0;
 
   const peek = (): Token | undefined => tokens[pos];
   const consume = (): Token | undefined => tokens[pos++];
+  const enter = () => {
+    depth++;
+    if (depth > MAX_PARSE_DEPTH) throw new Error('Expression nesting too deep');
+  };
+  const leave = () => {
+    depth--;
+  };
 
   function parseExpression(): EvalNode {
-    let left = parseTerm();
-    while (true) {
-      const tok = peek();
-      if (tok && tok.type === 'op' && (tok.value === '+' || tok.value === '-')) {
-        consume();
-        const right = parseTerm();
-        const op = tok.value;
-        const l = left;
-        left = op === '+' ? (x) => l(x) + right(x) : (x) => l(x) - right(x);
-      } else {
-        break;
+    enter();
+    try {
+      let left = parseTerm();
+      while (true) {
+        const tok = peek();
+        if (tok && tok.type === 'op' && (tok.value === '+' || tok.value === '-')) {
+          consume();
+          const right = parseTerm();
+          const op = tok.value;
+          const l = left;
+          left = op === '+' ? (x) => l(x) + right(x) : (x) => l(x) - right(x);
+        } else {
+          break;
+        }
       }
+      return left;
+    } finally {
+      leave();
     }
-    return left;
   }
 
   function parseTerm(): EvalNode {
@@ -191,13 +208,18 @@ export function compileSafeMathExpression(expr: string): ((x: number) => number)
   }
 
   function parseUnary(): EvalNode {
-    const tok = peek();
-    if (tok && tok.type === 'op' && (tok.value === '+' || tok.value === '-')) {
-      consume();
-      const operand = parseUnary();
-      return tok.value === '-' ? (x) => -operand(x) : operand;
+    enter();
+    try {
+      const tok = peek();
+      if (tok && tok.type === 'op' && (tok.value === '+' || tok.value === '-')) {
+        consume();
+        const operand = parseUnary();
+        return tok.value === '-' ? (x) => -operand(x) : operand;
+      }
+      return parsePower();
+    } finally {
+      leave();
     }
-    return parsePower();
   }
 
   function parsePower(): EvalNode {
@@ -225,12 +247,12 @@ export function compileSafeMathExpression(expr: string): ((x: number) => number)
       if (lower === 'x') {
         return (x) => x;
       }
-      if (lower in CONSTANTS) {
+      if (Object.prototype.hasOwnProperty.call(CONSTANTS, lower)) {
         const c = CONSTANTS[lower];
         return () => c;
       }
-      const fn = FUNCTIONS[lower];
-      if (fn) {
+      if (Object.prototype.hasOwnProperty.call(FUNCTIONS, lower)) {
+        const fn = FUNCTIONS[lower];
         const next = consume();
         if (!next || next.type !== 'lparen') {
           throw new Error(`Expected '(' after function ${tok.value}`);

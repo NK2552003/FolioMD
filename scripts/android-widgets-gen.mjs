@@ -1462,9 +1462,12 @@ public final class FolioMDWidgetStore {
     }
 
     public static PendingIntent buildDeepLinkIntent(Context ctx, String deepLink, int requestCode) {
+        String safeLink = (deepLink != null && deepLink.matches("^[a-zA-Z0-9/_%-]{1,160}$"))
+            ? deepLink
+            : "editor";
         Intent intent = new Intent(ctx, MainActivity.class);
         intent.setAction(Intent.ACTION_VIEW);
-        intent.setData(Uri.parse("foliomd://" + deepLink));
+        intent.setData(Uri.parse("foliomd://" + safeLink));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -1771,15 +1774,20 @@ public class FolioMDNotificationReceiver extends BroadcastReceiver {
         }
         ensureChannels(ctx);
         String channelId = resolveChannelId(channelKey);
-        String safeLink = (deepLink != null && !deepLink.trim().isEmpty()) ? deepLink.trim() : "editor";
+        String trimmedLink = deepLink != null ? deepLink.trim() : "";
+        String safeLink = trimmedLink.matches("^[a-zA-Z0-9/_%-]{1,160}$") ? trimmedLink : "editor";
+        String safeTitle = title != null && !title.isEmpty()
+            ? title.substring(0, Math.min(title.length(), 140))
+            : "${appName}";
+        String safeBody = body != null ? body.substring(0, Math.min(body.length(), 400)) : "";
         PendingIntent tapIntent = FolioMDWidgetStore.buildDeepLinkIntent(ctx, safeLink, notifId);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, channelId)
             .setSmallIcon(R.drawable.ic_stat_foliomd)
             .setColor(0xFF1D4ED8)
-            .setContentTitle(title != null && !title.isEmpty() ? title : "${appName}")
-            .setContentText(body != null ? body : "")
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(body != null ? body : ""))
+            .setContentTitle(safeTitle)
+            .setContentText(safeBody)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(safeBody))
             .setPriority(CHANNEL_STUDY.equals(channelId) ? NotificationCompat.PRIORITY_DEFAULT : NotificationCompat.PRIORITY_HIGH)
             .setCategory(CHANNEL_POMODORO.equals(channelId) ? NotificationCompat.CATEGORY_ALARM : NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

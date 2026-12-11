@@ -24,6 +24,7 @@ import {
   openSafeExternalUrl,
   requestNotificationPermission,
   sanitizeExternalUrl,
+  sanitizeMediaUrl,
   showSafeNotification,
 } from '../../utils/nativeBridge';
 import { CustomCheckbox } from '../ui/FormControls';
@@ -255,11 +256,11 @@ export const InlineDatabaseWidget: React.FC<InlineDatabaseWidgetProps> = ({
         </form>
       )}
 
-      <div className="overflow-x-auto no-scrollbar">
-        <table className="w-full border-collapse text-left text-xs">
+      <div className="table-scroll-container">
+        <table className="folio-readable-table border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA]/60 dark:bg-[#13161B]/60">
-              <th className="px-3.5 py-2 font-semibold text-[#0F172A] dark:text-[#F1F5F9] min-w-[180px]">
+              <th className="px-3.5 py-2 font-semibold text-[#0F172A] dark:text-[#F1F5F9] min-w-[180px] whitespace-nowrap">
                 Name
               </th>
               {visibleCols.map((col) => (
@@ -342,21 +343,36 @@ interface RichMediaEmbedWidgetProps {
   mediaAssets?: Record<string, MediaAsset>;
 }
 
+const YT_ID_RE = /^[a-zA-Z0-9_-]{6,20}$/;
+
 function toYouTubeEmbedUrl(url: string): string | null {
   try {
     const u = new URL(url);
-    if (u.hostname.includes('youtu.be')) {
+    const host = u.hostname.toLowerCase();
+    if (host === 'youtu.be' || host === 'www.youtu.be') {
       const id = u.pathname.replace(/^\//, '').split('/')[0];
-      return id ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+      return id && YT_ID_RE.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null;
     }
-    if (u.hostname.includes('youtube.com')) {
-      const id = u.searchParams.get('v') || u.pathname.split('/embed/')[1]?.split('/')[0];
-      return id ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+    if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
+      const id =
+        u.searchParams.get('v') ||
+        u.pathname.split('/embed/')[1]?.split('/')[0] ||
+        u.pathname.split('/shorts/')[1]?.split('/')[0];
+      return id && YT_ID_RE.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null;
     }
   } catch {
     return null;
   }
   return null;
+}
+
+function isFigmaHost(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'figma.com' || host.endsWith('.figma.com');
+  } catch {
+    return false;
+  }
 }
 
 export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
@@ -366,39 +382,63 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
 }) => {
   const trimmed = src.trim();
   const isVaultMedia = trimmed.startsWith('foliomd-media://');
-  const asset = isVaultMedia ? mediaAssets[trimmed.slice('foliomd-media://'.length)] : undefined;
-  const finalSrc = asset ? asset.dataUrl : trimmed;
+  const assetKey = isVaultMedia ? trimmed.slice('foliomd-media://'.length) : '';
+  const asset =
+    isVaultMedia && assetKey && Object.prototype.hasOwnProperty.call(mediaAssets, assetKey)
+      ? mediaAssets[assetKey]
+      : undefined;
+  const safeMediaSrc = sanitizeMediaUrl(trimmed, mediaAssets);
   const k = kind.toLowerCase();
 
   // Video
   if (k === 'video' || /\.(mp4|webm|mov)(\?.*)?$/i.test(trimmed) || asset?.mimeType.startsWith('video/')) {
+    if (!safeMediaSrc) {
+      return (
+        <div className="my-4 px-4 py-3 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] text-xs text-[#64748B]">
+          Blocked unsupported video source
+        </div>
+      );
+    }
     return (
       <div className="my-5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] overflow-hidden">
         <div className="px-3.5 py-2 border-b border-[#E2E8F0] dark:border-[#232832] flex items-center gap-2 text-xs font-semibold text-[#475569] dark:text-[#94A3B8]">
           <Film className="w-3.5 h-3.5 text-[#1D4ED8] dark:text-[#60A5FA]" />
           <span className="truncate">{asset?.name || 'Embedded Video'}</span>
         </div>
-        <video controls src={finalSrc} className="w-full max-h-[420px] bg-black" />
+        <video controls src={safeMediaSrc} className="w-full max-h-[420px] bg-black" />
       </div>
     );
   }
 
   // Audio
   if (k === 'audio' || /\.(mp3|wav|ogg|m4a)(\?.*)?$/i.test(trimmed) || asset?.mimeType.startsWith('audio/')) {
+    if (!safeMediaSrc) {
+      return (
+        <div className="my-4 px-4 py-3 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] text-xs text-[#64748B]">
+          Blocked unsupported audio source
+        </div>
+      );
+    }
     return (
       <div className="my-5 p-4 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] space-y-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A] dark:text-[#F1F5F9]">
           <Music className="w-4 h-4 text-[#1D4ED8] dark:text-[#60A5FA]" />
           <span className="truncate">{asset?.name || 'Audio Recording / Lecture'}</span>
         </div>
-        <audio controls src={finalSrc} className="w-full" />
+        <audio controls src={safeMediaSrc} className="w-full" />
       </div>
     );
   }
 
   // PDF
   if (k === 'pdf' || /\.pdf(\?.*)?$/i.test(trimmed) || asset?.mimeType === 'application/pdf') {
-    const safePdfHref = asset ? finalSrc : sanitizeExternalUrl(finalSrc);
+    const safeAssetPdf =
+      asset && /^data:application\/pdf;base64,[A-Za-z0-9+/=\s]+$/i.test(asset.dataUrl)
+        ? asset.dataUrl
+        : null;
+    const safePdfHref = asset ? safeAssetPdf : sanitizeExternalUrl(trimmed);
+    const isHttpPdf = !!safePdfHref && /^https?:\/\//i.test(safePdfHref);
+    const validPdfHref = safeAssetPdf || (isHttpPdf ? safePdfHref : null);
     const nativeAndroid = isNativeAndroid();
     return (
       <div className="my-5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] overflow-hidden">
@@ -407,16 +447,16 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
             <FileText className="w-3.5 h-3.5 text-[#B91C1C] dark:text-[#F87171] shrink-0" />
             <span className="truncate">{asset?.name || 'Embedded PDF Document'}</span>
           </div>
-          {safePdfHref && (
+          {validPdfHref && (
             <a
-              href={safePdfHref}
+              href={validPdfHref}
               target="_blank"
               rel="noopener noreferrer"
               download={asset?.name}
               onClick={(e) => {
                 if (!asset && nativeAndroid) {
                   e.preventDefault();
-                  void openSafeExternalUrl(safePdfHref);
+                  void openSafeExternalUrl(validPdfHref);
                 }
               }}
               className="text-[11px] font-semibold text-[#1D4ED8] dark:text-[#60A5FA] hover:underline shrink-0"
@@ -425,17 +465,17 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
             </a>
           )}
         </div>
-        {nativeAndroid || !safePdfHref ? (
+        {nativeAndroid || !validPdfHref ? (
           <div className="p-5 text-center space-y-2.5">
             <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
-              {safePdfHref
+              {validPdfHref
                 ? 'Inline PDF previews are opened in Android’s native PDF viewer.'
                 : 'Invalid or unsupported PDF URL.'}
             </p>
-            {safePdfHref && !asset && (
+            {validPdfHref && !asset && (
               <button
                 type="button"
-                onClick={() => void openSafeExternalUrl(safePdfHref)}
+                onClick={() => void openSafeExternalUrl(validPdfHref)}
                 className="inline-flex items-center gap-1.5 px-4 h-10 rounded-xl bg-[#1D4ED8] dark:bg-[#3B82F6] text-white text-xs font-semibold"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -445,9 +485,11 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
           </div>
         ) : (
           <iframe
-            src={safePdfHref}
+            src={validPdfHref}
             title={asset?.name || 'Embedded PDF'}
-            className="w-full h-[420px] bg-white"
+            sandbox="allow-scripts allow-same-origin"
+            referrerPolicy="no-referrer"
+            className="w-full h-[420px] bg-white border-0"
           />
         )}
       </div>
@@ -457,14 +499,21 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
   // YouTube
   const ytUrl = toYouTubeEmbedUrl(trimmed);
   if (k === 'youtube' || ytUrl) {
-    const safeYt = ytUrl || sanitizeExternalUrl(trimmed);
-    if (!safeYt) return null;
+    if (!ytUrl) {
+      return (
+        <div className="my-4 px-4 py-3 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] text-xs text-[#64748B]">
+          Invalid YouTube video URL
+        </div>
+      );
+    }
     return (
       <div className="my-5 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] overflow-hidden">
         <div className="aspect-video w-full bg-black">
           <iframe
-            src={safeYt}
+            src={ytUrl}
             title="YouTube video embed"
+            sandbox="allow-scripts allow-same-origin allow-presentation"
+            referrerPolicy="strict-origin-when-cross-origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
             className="w-full h-full border-0"
@@ -476,16 +525,18 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
 
   // Figma / Generic Iframe
   const safeUrl = sanitizeExternalUrl(trimmed);
-  if (!safeUrl) {
+  if (!safeUrl || !/^https?:\/\//i.test(safeUrl)) {
     return (
       <div className="my-4 px-4 py-3 rounded-2xl border border-[#E2E8F0] dark:border-[#232832] bg-[#F8F9FA] dark:bg-[#13161B] text-xs text-[#64748B]">
         Blocked unsafe embed URL
       </div>
     );
   }
+  const parsedSafe = new URL(safeUrl);
+  const isFigma = isFigmaHost(safeUrl);
   const embedSrc =
-    k === 'figma' || safeUrl.includes('figma.com')
-      ? safeUrl.includes('figma.com/embed')
+    k === 'figma' || isFigma
+      ? isFigma && parsedSafe.pathname.startsWith('/embed')
         ? safeUrl
         : `https://www.figma.com/embed?embed_host=foliomd&url=${encodeURIComponent(safeUrl)}`
       : safeUrl;
@@ -514,6 +565,7 @@ export const RichMediaEmbedWidget: React.FC<RichMediaEmbedWidgetProps> = ({
         src={embedSrc}
         title="Embedded interactive frame"
         sandbox="allow-scripts allow-popups allow-forms"
+        referrerPolicy="no-referrer"
         className="w-full h-[380px] bg-white border-0"
       />
     </div>
