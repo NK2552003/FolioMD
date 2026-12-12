@@ -159,7 +159,7 @@ export const MobileQuickCreateMenu: React.FC<MobileQuickCreateMenuProps> = ({
                 : { duration: MotionSpec.Duration.FAST, ease: MotionSpec.Easings.emphasizedDecelerate }
             }
             onClick={onClose}
-            className="lg:hidden fixed inset-0 z-30 bg-[#0B0D10]/30 dark:bg-black/58 backdrop-blur-md"
+            className="lg:hidden fixed inset-0 z-30 bg-[#0B0D10]/48 dark:bg-black/72 will-change-[opacity]"
             aria-hidden="true"
           />
 
@@ -185,7 +185,7 @@ export const MobileQuickCreateMenu: React.FC<MobileQuickCreateMenuProps> = ({
                 }
                 className="flex items-center justify-center pb-0.5"
               >
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full floating-capsule text-[11px] font-semibold tracking-wide text-[#0F172A] dark:text-[#E2E8F0]">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 dark:bg-[#141923]/95 border border-black/8 dark:border-white/12 shadow-[0_8px_20px_-6px_rgba(10,18,38,0.24)] dark:shadow-[0_10px_24px_-6px_rgba(0,0,0,0.68)] text-[11px] font-semibold tracking-wide text-[#0F172A] dark:text-[#E2E8F0]">
                   <Sparkles className="w-3 h-3 text-[#1D4ED8] dark:text-[#60A5FA]" />
                   <span>Quick Actions</span>
                 </span>
@@ -234,7 +234,7 @@ export const MobileQuickCreateMenu: React.FC<MobileQuickCreateMenuProps> = ({
                           },
                     }}
                     whileTap={reduceMotion ? undefined : { scale: 0.965 }}
-                    className={`pointer-events-auto w-full min-h-[60px] px-3.5 py-2.5 rounded-[22px] floating-capsule text-left flex items-center gap-3.5 origin-bottom ${
+                    className={`pointer-events-auto w-full min-h-[60px] px-3.5 py-2.5 rounded-[22px] bg-white/96 dark:bg-[#141923]/96 border border-black/8 dark:border-white/12 shadow-[0_12px_28px_-8px_rgba(10,18,38,0.26)] dark:shadow-[0_14px_32px_-8px_rgba(0,0,0,0.72)] will-change-transform text-left flex items-center gap-3.5 origin-bottom ${
                       item.featured
                         ? 'ring-1.5 ring-[#1D4ED8]/45 dark:ring-[#3B82F6]/55 shadow-[0_14px_34px_-10px_rgba(29,78,216,0.35)] dark:shadow-[0_16px_38px_-10px_rgba(59,130,246,0.35)]'
                         : ''

@@ -10,7 +10,7 @@ import {
   Monitor,
   Sun,
 } from 'lucide-react';
-import { AnimatePresence, motion, type PanInfo } from 'motion/react';
+import { AnimatePresence, animate, motion, useMotionValue, type PanInfo } from 'motion/react';
 import type { AppSettings, FontPreference, PaddingDensity, ThemePreference } from '../../types/vault';
 import {
   checkAppPermissions,
@@ -54,7 +54,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const reduceMotion = useReduceMotion();
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
-  const [dragOffset, setDragOffset] = useState(0);
+  const dragX = useMotionValue(0);
 
   const [notifPerm, setNotifPerm] = useState<NativePermState>('prompt');
   const [storagePersisted, setStoragePersisted] = useState<NativePermState>('prompt');
@@ -165,15 +165,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     );
   };
 
-  const handleDrag = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+  const handlePan = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     if (reduceMotion) return;
     const atLeftEdge = step === 0 && info.offset.x > 0;
     const atRightEdge = step === TOTAL_STEPS - 1 && info.offset.x < 0;
-    setDragOffset(atLeftEdge || atRightEdge ? rubberBand(info.offset.x, 360) : info.offset.x * 0.35);
+    dragX.set(atLeftEdge || atRightEdge ? rubberBand(info.offset.x, 360) : info.offset.x * 0.42);
   };
 
-  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    setDragOffset(0);
+  const handlePanEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    animate(dragX, 0, reduceMotion ? MotionTransitions.instantSpec : MotionSpec.Springs.snappy);
     if (info.offset.x < -56 || info.velocity.x < -420) {
       if (step < TOTAL_STEPS - 1) goToStep(step + 1);
     } else if (info.offset.x > 56 || info.velocity.x > 420) {
@@ -257,17 +257,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <ChevronLeft className="w-5 h-5" />
             </PressScaleButton>
           ) : (
-            <div className="inline-flex items-center gap-2">
-              <img
-                src="/pwa-192x192.png"
-                alt=""
-                aria-hidden="true"
-                className="w-6 h-6 rounded-[7px] ring-1 ring-black/10 dark:ring-white/15"
-              />
-              <span className="font-display font-bold text-sm tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
-                FolioMD
-              </span>
-            </div>
+            <div className="w-10 h-10" aria-hidden="true" />
           )}
         </div>
 
@@ -282,14 +272,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
       {/* Centered Swipeable Hero Stage */}
       <motion.main
-        drag={reduceMotion ? false : 'x'}
-        dragConstraints={{ left: 0, right: 0 }}
-        dragElastic={0.18}
-        onDrag={handleDrag}
-        onDragEnd={handleDragEnd}
-        animate={{ x: dragOffset }}
-        transition={MotionSpec.Springs.snappy}
-        className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 max-w-lg w-full mx-auto overflow-y-auto no-scrollbar"
+        onPan={reduceMotion ? undefined : handlePan}
+        onPanEnd={handlePanEnd}
+        style={{ x: dragX, touchAction: 'pan-y' }}
+        className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 max-w-lg w-full mx-auto overflow-y-auto no-scrollbar will-change-transform"
       >
         <AnimatePresence mode="wait" custom={direction} initial={false}>
           <motion.div

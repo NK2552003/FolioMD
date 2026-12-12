@@ -19,7 +19,7 @@ export const LiveStudioPreviewStage: React.FC = () => {
       {/* Ambient Obsidian-to-Cobalt halo */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -inset-6 rounded-full opacity-60 blur-3xl bg-[radial-gradient(circle,rgba(59,130,246,0.34)_0%,rgba(29,78,216,0.12)_50%,transparent_75%)]"
+        className="pointer-events-none absolute -inset-8 rounded-full opacity-75 bg-[radial-gradient(circle,rgba(59,130,246,0.28)_0%,rgba(29,78,216,0.10)_42%,transparent_72%)]"
       />
 
       {/* Centered floating FolioMD emblem badge */}
@@ -55,7 +55,7 @@ export const LiveStudioPreviewStage: React.FC = () => {
             ? MotionTransitions.instantSpec
             : { ...MotionSpec.Springs.playful, delay: 0.06 }
         }
-        className="relative z-10 rounded-3xl border border-[#E2E8F0] dark:border-[#232D42] bg-white/95 dark:bg-[#111726]/95 backdrop-blur-md p-4 pt-8 shadow-[0_22px_50px_rgba(10,18,38,0.14)] dark:shadow-[0_24px_60px_rgba(0,0,0,0.55)] space-y-3"
+        className="relative z-10 rounded-3xl border border-[#E2E8F0] dark:border-[#232D42] bg-white dark:bg-[#111726] p-4 pt-8 shadow-[0_18px_40px_rgba(10,18,38,0.12)] dark:shadow-[0_20px_48px_rgba(0,0,0,0.52)] space-y-3"
       >
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-mono font-semibold text-[#1D4ED8] dark:text-[#9CC4FF]">
@@ -185,7 +185,7 @@ export const KnowledgeGraphPreviewStage: React.FC = () => {
     <div className="relative w-full max-w-[336px] mx-auto select-none">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -inset-6 rounded-full opacity-60 blur-3xl bg-[radial-gradient(circle,rgba(59,130,246,0.32)_0%,rgba(10,18,38,0.1)_55%,transparent_75%)]"
+        className="pointer-events-none absolute -inset-8 rounded-full opacity-75 bg-[radial-gradient(circle,rgba(59,130,246,0.26)_0%,rgba(10,18,38,0.08)_46%,transparent_72%)]"
       />
 
       <motion.div

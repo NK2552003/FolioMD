@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   INITIAL_CITATIONS,
   INITIAL_COURSES,
@@ -259,7 +259,7 @@ export function useVaultStore() {
       } catch {
         setToast('Storage limit reached — remove large attachments or export a Vault ZIP');
       }
-    }, 350);
+    }, 800);
     return () => window.clearTimeout(timer);
   }, [state]);
 
@@ -312,7 +312,8 @@ export function useVaultStore() {
     [state.files]
   );
 
-  const vaultIndex = useMemo(() => buildVaultIndex(activeFiles), [activeFiles]);
+  const deferredActiveFiles = useDeferredValue(activeFiles);
+  const vaultIndex = useMemo(() => buildVaultIndex(deferredActiveFiles), [deferredActiveFiles]);
 
   const activeFile = useMemo(
     () => activeFiles.find((f) => f.id === state.activeFileId) || activeFiles[0] || null,
@@ -329,7 +330,7 @@ export function useVaultStore() {
       label: string;
       triggerAtMs: number;
     }> = [];
-    for (const f of activeFiles) {
+    for (const f of deferredActiveFiles) {
       const lines = f.content.split(/\r?\n/);
       let inFence = false;
       lines.forEach((line, lineIdx) => {
@@ -362,7 +363,7 @@ export function useVaultStore() {
       });
     }
     return list.sort((a, b) => a.triggerAtMs - b.triggerAtMs);
-  }, [activeFiles]);
+  }, [deferredActiveFiles]);
 
   const allTimelineEvents = useMemo<StudyEvent[]>(() => {
     const fromNotes: StudyEvent[] = vaultIndex.allTasks

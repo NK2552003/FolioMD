@@ -503,16 +503,30 @@ export default function App() {
   }, [mobileFabOpen]);
 
   // Auto-hide mobile floating dock on downward scroll and reveal smoothly on upward scroll
+  const dockVisibleRef = useRef(dockVisible);
+  dockVisibleRef.current = dockVisible;
+
   useEffect(() => {
+    dockVisibleRef.current = true;
     setDockVisible(true);
   }, [section]);
 
   useEffect(() => {
-    const onScrollCapture = (e: Event) => {
-      if (window.innerWidth >= 1024) return;
-      const target = e.target as HTMLElement | Document | null;
-      if (!target || target === document) return;
-      const el = target as HTMLElement;
+    let rafId = 0;
+    let pendingEl: HTMLElement | null = null;
+
+    const updateDock = (visible: boolean) => {
+      if (dockVisibleRef.current !== visible) {
+        dockVisibleRef.current = visible;
+        setDockVisible(visible);
+      }
+    };
+
+    const flushScroll = () => {
+      rafId = 0;
+      const el = pendingEl;
+      pendingEl = null;
+      if (!el || window.innerWidth >= 1024) return;
       // Only react to meaningful vertical scroll containers (skip tiny popovers or horizontal strips)
       if (el.scrollHeight <= el.clientHeight + 48) return;
 
@@ -522,19 +536,31 @@ export default function App() {
       const delta = curTop - prevTop;
 
       if (curTop <= 24) {
-        setDockVisible(true);
+        updateDock(true);
         return;
       }
       if (Math.abs(delta) < 7) return;
       if (delta > 0 && curTop > 56 && !mobileFabOpen) {
-        setDockVisible(false);
+        updateDock(false);
       } else if (delta < 0) {
-        setDockVisible(true);
+        updateDock(true);
       }
     };
 
-    document.addEventListener('scroll', onScrollCapture, true);
-    return () => document.removeEventListener('scroll', onScrollCapture, true);
+    const onScrollCapture = (e: Event) => {
+      const target = e.target as HTMLElement | Document | null;
+      if (!target || target === document) return;
+      pendingEl = target as HTMLElement;
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(flushScroll);
+      }
+    };
+
+    document.addEventListener('scroll', onScrollCapture, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('scroll', onScrollCapture, { capture: true });
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [mobileFabOpen]);
 
   // Pomodoro tick interval (pure state updater; never resets while typing in vault)
@@ -1077,17 +1103,15 @@ export default function App() {
             </aside>
           )}
 
-          {/* Active Center Stage with Fluid Section Transitions */}
+          {/* Active Center Stage with Snappy Non-Blocking Section Transitions */}
           <main className="flex-1 min-w-0 h-full overflow-hidden relative">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={section}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16, ease: 'easeOut' }}
-                className="h-full w-full"
-              >
+            <motion.div
+              key={section}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.14, ease: [0.05, 0.7, 0.1, 1] }}
+              className="h-full w-full"
+            >
                 {section === 'explorer' && (
                   <FileExplorer
                     folders={vault.folders}
@@ -1398,8 +1422,7 @@ export default function App() {
                     />
                   </Suspense>
                 )}
-              </motion.div>
-            </AnimatePresence>
+            </motion.div>
           </main>
         </div>
 
@@ -1432,7 +1455,7 @@ export default function App() {
         <nav
           ref={mobileDockRef}
           aria-label="Mobile Navigation"
-          className={`lg:hidden fixed safe-bottom-dock inset-x-0 mx-auto z-40 w-[min(calc(100%-1.5rem),396px)] h-[60px] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`lg:hidden fixed safe-bottom-dock inset-x-0 mx-auto z-40 w-[min(calc(100%-1.5rem),396px)] h-[60px] will-change-transform transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             !keyboardOpen && (dockVisible || mobileFabOpen)
               ? 'translate-y-0 pointer-events-auto'
               : 'translate-y-[128px] pointer-events-none'

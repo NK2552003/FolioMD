@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -315,8 +316,11 @@ class MainActivity : AppCompatActivity() {
         settings.useWideViewPort = true
         settings.builtInZoomControls = false
         settings.displayZoomControls = false
+        settings.cacheMode = WebSettings.LOAD_DEFAULT
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             settings.safeBrowsingEnabled = true
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         }
 
         webView.addJavascriptInterface(jsBridge, "__FolioMDNativeHost")

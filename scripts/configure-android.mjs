@@ -495,11 +495,12 @@ writeFileEnsureDir(path.join(resDir, 'drawable', 'splash.xml'), SPLASH_BACKGROUN
 writeFileEnsureDir(path.join(resDir, 'mipmap-anydpi-v26', 'ic_launcher.xml'), ADAPTIVE_ICON_XML);
 writeFileEnsureDir(path.join(resDir, 'mipmap-anydpi-v26', 'ic_launcher_round.xml'), ADAPTIVE_ICON_XML);
 
-// Copy Android 12+ Splash Screen center logo across xhdpi/xxhdpi buckets
-for (const splashBucket of ['drawable-xhdpi', 'drawable-xxhdpi']) {
+// Copy Android 12+ Splash Screen center logo across xhdpi/xxhdpi/xxxhdpi buckets
+for (const splashBucket of ['drawable-xhdpi', 'drawable-xxhdpi', 'drawable-xxxhdpi']) {
   const dest = path.join(resDir, splashBucket, 'ic_splash_logo.png');
+  const fallbackSize = splashBucket === 'drawable-xxxhdpi' ? 1152 : splashBucket === 'drawable-xxhdpi' ? 864 : 576;
   if (!copyIfExists(path.join(brandResDir, splashBucket, 'ic_splash_logo.png'), dest)) {
-    writeFileEnsureDir(dest, renderFolioIconPng(splashBucket === 'drawable-xxhdpi' ? 864 : 576, 'foreground'));
+    writeFileEnsureDir(dest, renderFolioIconPng(fallbackSize, 'foreground'));
   }
 }
 
