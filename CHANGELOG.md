@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v1.4.1] - 2026-12-12
+
+### CI & Maintenance
+
+- **build**: update gradle cache and optimize webview rendering ([f5eb144](https://github.com/NK2552003/FolioMD/commit/f5eb14451f9e7836dbcbc86eb16ae2c0f776176b))
+
 ## [v1.4.0] - 2026-12-11
 
 ### Added
@@ -110,7 +116,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added strict URL protocol sanitization (`http:`, `https:`, `mailto:`, `tel:`) across Markdown links, bookmarks, database URL cells, and rich media embeds, and escaped raw KaTeX fallback output with `trust: false`.
 - Removed `allow-same-origin` from untrusted embedded iframes and set `allowMixedContent: false` in `capacitor.config.ts`.
 
-[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/NK2552003/FolioMD/compare/v1.4.1...HEAD
+[v1.4.1]: https://github.com/NK2552003/FolioMD/compare/v1.4.0...v1.4.1
 [v1.4.0]: https://github.com/NK2552003/FolioMD/compare/v1.3.0...v1.4.0
 [v1.3.0]: https://github.com/NK2552003/FolioMD/compare/v1.2.1...v1.3.0
 [v1.2.1]: https://github.com/NK2552003/FolioMD/compare/v1.2.0...v1.2.1
